@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">FreeQuest</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_crawler">Crawler</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_diagnostics">Diagnostics</string>
+    <string name="hero_title">Verified Zero-Cost Ledger</string>
+    <string name="hero_subtitle">Live discovery &amp; strict eligibility audits for genuinely free resources.</string>
+    <string name="action_scan_now">Scan Sources</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_submit_url">Submit URL</string>
+    <string name="action_run_ai_audit">Audit with AI</string>
+    <string name="action_export">Export</string>
+    <string name="action_run_tests">Run Verification Suite</string>
+    <string name="empty_discover_title">No crawled resources yet</string>
+    <string name="empty_discover_body">Tap Scan Sources to crawl real public feeds, open directories, and free educational archives with zero fabricated results.</string>
+    <string name="notification_channel_name">FreeQuest Discoveries</string>
+    <string name="notification_channel_desc">Alerts for newly verified zero-cost resources, expiring offers, and saved item status changes.</string>
+</resources>

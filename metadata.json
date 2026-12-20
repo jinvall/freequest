@@ -1,0 +1,6 @@
+{
+  "name": "FreeQuest",
+  "description": "Zero-cost resource discovery, crawling, extraction, and strict eligibility verification platform with AI-assisted hidden-fee auditing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
