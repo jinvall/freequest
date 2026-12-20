@@ -206,7 +206,7 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
             bottomBar = {
                 if (!useNavRail) {
                     NavigationBar {
-                        FreeQuestDest.all.forEach { dest ->
+                        FreeQuestDest.all.filterNotNull().forEach { dest ->
                             val selected = currentRoute == dest.route
                             NavigationBarItem(
                                 selected = selected,
@@ -238,7 +238,7 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
             ) {
                 if (useNavRail) {
                     NavigationRail {
-                        FreeQuestDest.all.forEach { dest ->
+                        FreeQuestDest.all.filterNotNull().forEach { dest ->
                             val selected = currentRoute == dest.route
                             NavigationRailItem(
                                 selected = selected,
