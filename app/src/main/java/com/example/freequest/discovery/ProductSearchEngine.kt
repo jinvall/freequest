@@ -44,6 +44,8 @@ object ProductSearchEngine {
                 ResourceCategory.UNCLAIMED_MONEY -> append(" unclaimed money official state treasury")
                 ResourceCategory.SETTLEMENTS -> append(" class action settlement no proof of purchase")
                 ResourceCategory.UTILITY_RENT -> append(" emergency assistance relief free program")
+                ResourceCategory.FREE_GAMES_REWARDS -> append(" \"free to play\" OR \"free to keep\" game \"no credit card\" -casino -gambling -betting -deposit")
+                ResourceCategory.CASINO_BONUS_NO_CC -> append(" \"no deposit\" OR \"bonus cash\" OR \"EPC\" OR \"redeem points\" \"no credit card\" -\"deposit required\" -\"credit card required\"")
                 else -> append(" free giveaway OR sample \"no purchase\"")
             }
             append(" -trial -subscription -rebate -coupon -\"free shipping over\"")

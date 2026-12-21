@@ -487,8 +487,13 @@ object ContentExtractor {
                 ResourceCategory.EXPERIENCES
             Regex("\\b(ebook|e-book|audiobook|public\\s+domain\\s+book|gutenberg|library\\s+card)\\b").containsMatchIn(l) ->
                 ResourceCategory.BOOKS_MEDIA
+            Regex("\\b(no[-\\s]?deposit\\s+bonus|welcome\\s+bonus\\s+cash|intro\\s+bonus|sweepstakes\\s+casino|social\\s+casino|sweeps\\s+coins|redeem\\s+points\\s+for\\s+cash|casino\\s+slots|online\\s+casino|free\\s+bonus\\s+cash|bonus\\s+epc)\\b").containsMatchIn(l) ->
+                ResourceCategory.CASINO_BONUS_NO_CC
             Regex("\\b(certif|scholarship|contest|sweepstakes|research\\s+study|fellowship|training\\s+program)\\b").containsMatchIn(l) ->
                 ResourceCategory.OPPORTUNITIES
+            Regex("\\b(free[-\\s]?to[-\\s]?play|free\\s+game|game\\s+giveaway|free\\s+to\\s+keep|indie\\s+game|steam\\s+free|epic\\s+games\\s+free|itch\\.io)\\b").containsMatchIn(l) &&
+                !Regex("\\b(casino|slots|roulette|blackjack|poker|sports\\s+bet|wager)\\b").containsMatchIn(l) ->
+                ResourceCategory.FREE_GAMES_REWARDS
             Regex("\\b(open[-\\s]?source\\s+software|github|api|cloud\\s+tier|font|template)\\b").containsMatchIn(l) ->
                 ResourceCategory.DIGITAL_PRODUCTS
             else -> fallback
@@ -501,6 +506,7 @@ object ContentExtractor {
             ResourceCategory.CASH_GRANTS -> "Direct Cash Grant"
             ResourceCategory.UNCLAIMED_MONEY -> "Unclaimed Property"
             ResourceCategory.SETTLEMENTS -> if ("no proof" in l) "No-Proof Cash Payout" else "Class-Action Settlement"
+            ResourceCategory.CASINO_BONUS_NO_CC -> if ("redeem" in l || "points" in l) "Points-to-Cash Gaming" else "No-Deposit Bonus / EPC"
             ResourceCategory.UTILITY_RENT -> if ("rent" in l) "Rent Relief" else "Utility Bill Aid"
             ResourceCategory.MONEY_AND_FINANCE -> "Public Benefit Program"
             ResourceCategory.FREE_FOOD -> if ("pantry" in l) "Food Pantry" else "Free Meal / Groceries"
@@ -515,6 +521,7 @@ object ContentExtractor {
             ResourceCategory.PET_SUPPLIES -> "Pet Care"
             ResourceCategory.FREE_SAMPLES -> "Mail-In Free Sample"
             ResourceCategory.LOCAL_GIVEAWAYS -> "Community Giveaway"
+            ResourceCategory.FREE_GAMES_REWARDS -> "Free-to-Play / Game Giveaway"
             ResourceCategory.PHYSICAL_GOODS -> "Free Item"
             ResourceCategory.SERVICES -> "Public & Nonprofit Service"
             ResourceCategory.BOOKS_MEDIA -> "Free Books & Media"
@@ -558,7 +565,10 @@ object ContentExtractor {
     }
 
     private fun isOnlineText(text: String, category: ResourceCategory): Boolean {
-        if (category == ResourceCategory.DIGITAL_PRODUCTS) return true
+        if (category == ResourceCategory.DIGITAL_PRODUCTS ||
+            category == ResourceCategory.FREE_GAMES_REWARDS ||
+            category == ResourceCategory.CASINO_BONUS_NO_CC
+        ) return true
         val l = text.lowercase(Locale.ROOT)
         return "online" in l || "download" in l || "webinar" in l || "website" in l || "virtual" in l
     }

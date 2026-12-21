@@ -174,6 +174,7 @@ object SearchEngine {
         "laptop OR furniture free NOT trial",
         "groceries OR \"food pantry\" NOT coupon",
         "\"free sample\" NOT shipping",
-        "\"unclaimed money\" OR \"utility assistance\""
+        "\"unclaimed money\" OR \"utility assistance\"",
+        "\"no deposit\" OR \"bonus cash\" \"no credit card\""
     )
 }

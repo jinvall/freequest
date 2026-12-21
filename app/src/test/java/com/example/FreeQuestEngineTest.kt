@@ -161,7 +161,8 @@ class FreeQuestEngineTest {
             "Community Food Pantry Free Groceries Distribution" to ResourceCategory.FREE_FOOD,
             "Free Baby Diapers Formula and Stroller Giveaway" to ResourceCategory.BABY_KIDS,
             "Refurbished Free Laptop Computer for Families" to ResourceCategory.ELECTRONICS,
-            "Curb Alert Free Wooden Sofa Couch Furniture" to ResourceCategory.HOUSEHOLD_FURNITURE
+            "Curb Alert Free Wooden Sofa Couch Furniture" to ResourceCategory.HOUSEHOLD_FURNITURE,
+            "Free to Keep Indie Game Giveaway No Credit Card" to ResourceCategory.FREE_GAMES_REWARDS
         )
         cases.forEach { (title, expected) ->
             val extracted = ContentExtractor.extractFromPage(
@@ -172,6 +173,14 @@ class FreeQuestEngineTest {
             )
             assertEquals("Expected $expected for '$title'", expected, extracted.category)
         }
+        val casinoExtracted = ContentExtractor.extractFromPage(
+            HtmlExtractor.parse(
+                "<html><head><title>Free Casino Slots Bonus</title></head><body><p>Play online casino slots free with no deposit bonus.</p></body></html>",
+                "https://example.org/slots"
+            )
+        )
+        assertEquals(ResourceCategory.CASINO_BONUS_NO_CC, casinoExtracted.category)
+        assertFalse(casinoExtracted.category == ResourceCategory.FREE_GAMES_REWARDS)
         assertTrue(ResourceCategory.entries.size >= 20)
         assertTrue(ResourceCategory.entries.any { it.group == CategoryGroup.CASH_AND_AID })
         assertTrue(ResourceCategory.entries.any { it.group == CategoryGroup.FREE_PRODUCTS })

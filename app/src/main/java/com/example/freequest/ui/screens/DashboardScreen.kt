@@ -132,6 +132,9 @@ fun DashboardScreen(
         "Baby formula & diapers" to ResourceCategory.BABY_KIDS,
         "Clothes & coats" to ResourceCategory.CLOTHING_SHOES,
         "Free samples" to ResourceCategory.FREE_SAMPLES,
+        "Free games" to ResourceCategory.FREE_GAMES_REWARDS,
+        "No-CC bonus cash" to ResourceCategory.CASINO_BONUS_NO_CC,
+        "Points-to-cash games" to ResourceCategory.CASINO_BONUS_NO_CC,
         "Tools" to ResourceCategory.TOOLS_HARDWARE,
         "Appliances" to ResourceCategory.APPLIANCES
     )
