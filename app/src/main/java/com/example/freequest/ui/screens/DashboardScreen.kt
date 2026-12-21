@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.freequest.core.model.CategoryGroup
@@ -111,6 +112,7 @@ fun DashboardScreen(
     onStopScan: () -> Unit,
     onSelectCategory: (ResourceCategory) -> Unit,
     onOpenCrawler: () -> Unit,
+    onOpenNameSearch: () -> Unit,
     onSelectResource: (ResourceItem) -> Unit,
     onToggleSave: (ResourceItem, Boolean) -> Unit,
     onOpenUrl: (String) -> Unit
@@ -166,7 +168,8 @@ fun DashboardScreen(
                     onRequestAiTips = { onRequestAiTips(huntQuery) },
                     onSaveWish = { onAddWish(huntQuery, selectedHuntCategory) },
                     onScanAllFeeds = onScanNow,
-                    onOpenCrawler = onOpenCrawler
+                    onOpenCrawler = onOpenCrawler,
+                    onOpenNameSearch = onOpenNameSearch
                 )
             }
 
@@ -224,7 +227,10 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Icon(
                                         imageVector = Icons.Filled.Radar,
                                         contentDescription = null,
@@ -233,14 +239,19 @@ fun DashboardScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (progress.isRunning) "Hunting & Checking Terms Live..." else "Last Hunt Summary",
-                                        style = MaterialTheme.typography.titleSmall
+                                        text = if (progress.isRunning) "Hunting & Checking Live..." else "Last Hunt Summary",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "${progress.pagesProcessed} pages · ${progress.newDiscoveries} new",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             if (progress.isRunning) {
@@ -281,7 +292,12 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("How FreeQuest Finds Real \$0 Offers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = "How FreeQuest Finds Real \$0 Offers",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 IconButton(onClick = onDismissGuide) {
                                     Icon(Icons.Filled.Close, contentDescription = "Dismiss guide", modifier = Modifier.size(18.dp))
                                 }
@@ -315,7 +331,13 @@ fun DashboardScreen(
                                         modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(wish.query, style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            text = wish.query,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                         IconButton(onClick = { onRemoveWish(wish.id) }) {
                                             Icon(Icons.Outlined.Close, contentDescription = "Remove wish", modifier = Modifier.size(16.dp))
                                         }
@@ -327,16 +349,23 @@ fun DashboardScreen(
                 }
             }
 
-            // KPI Summary
+            // KPI Summary (2x2 grid prevents narrow vertical wrapping on compact phones)
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    MetricStatCard("Verified \$0", diagnostics.verifiedCount.toString(), TierAFg, Modifier.weight(1f))
-                    MetricStatCard("Eligible (B)", diagnostics.tierBCount.toString(), TierBFg, Modifier.weight(1f))
-                    MetricStatCard("S&H Cost (C)", diagnostics.tierCCount.toString(), TierCFg, Modifier.weight(1f))
-                    MetricStatCard("Unknown (E)", diagnostics.tierECount.toString(), TierEFg, Modifier.weight(1f))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricStatCard("Verified \$0", diagnostics.verifiedCount.toString(), TierAFg, Modifier.weight(1f))
+                        MetricStatCard("Eligible (B)", diagnostics.tierBCount.toString(), TierBFg, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricStatCard("S&H Cost (C)", diagnostics.tierCCount.toString(), TierCFg, Modifier.weight(1f))
+                        MetricStatCard("Unknown (E)", diagnostics.tierECount.toString(), TierEFg, Modifier.weight(1f))
+                    }
                 }
             }
 
@@ -386,11 +415,20 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Live Results (${filteredFeed.size})", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Live Results (${filteredFeed.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = "${diagnostics.activeConnectors}/${diagnostics.totalConnectors} active sources",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -460,7 +498,8 @@ private fun InstantProductFinderCard(
     onRequestAiTips: () -> Unit,
     onSaveWish: () -> Unit,
     onScanAllFeeds: () -> Unit,
-    onOpenCrawler: () -> Unit
+    onOpenCrawler: () -> Unit,
+    onOpenNameSearch: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -508,10 +547,13 @@ private fun InstantProductFinderCard(
                         )
                     }
                     if (lastScanEpochMs != null) {
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = formatShortDate(lastScanEpochMs),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -556,7 +598,7 @@ private fun InstantProductFinderCard(
                         ) {
                             Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Stop Hunt")
+                            Text("Stop Hunt", maxLines = 1, softWrap = false)
                         }
                     } else {
                         Button(
@@ -565,7 +607,7 @@ private fun InstantProductFinderCard(
                         ) {
                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Find Free")
+                            Text("Find Free", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -579,7 +621,7 @@ private fun InstantProductFinderCard(
                         } else {
                             Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI Tips", modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Tips")
+                            Text("Tips", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -595,12 +637,18 @@ private fun InstantProductFinderCard(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     TextButton(onClick = onScanAllFeeds, modifier = Modifier.testTag("hero_scan_button")) {
-                        Text("Scan All Freebie/Cash Feeds")
+                        Text("Scan All Feeds", maxLines = 1, softWrap = false)
                     }
                     TextButton(onClick = onOpenCrawler, modifier = Modifier.testTag("hero_crawler_button")) {
-                        Text("Pick Sources & Depth")
+                        Text("Pick Sources & Depth", maxLines = 1, softWrap = false)
+                    }
+                    TextButton(onClick = onOpenNameSearch, modifier = Modifier.testTag("hero_name_search_button")) {
+                        Text("Check My Name", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -627,10 +675,18 @@ private fun AiHuntTipsCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("AI Hunt Guide" + (tip?.let { " · ${it.query}" } ?: ""), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "AI Hunt Guide" + (tip?.let { " · ${it.query}" } ?: ""),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = "Close tips", modifier = Modifier.size(18.dp))

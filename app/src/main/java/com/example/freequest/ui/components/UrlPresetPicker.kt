@@ -72,13 +72,16 @@ fun MultiUrlPresetPicker(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Or pick curated freebie & cash sources (${selectedPresetUrls.size} selected)",
+                text = "Or pick curated sources (${selectedPresetUrls.size} selected)",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            Spacer(Modifier.width(8.dp))
             TextButton(onClick = { onSelectAllGroup(presets.take(6)) }) {
-                Text("Top 6")
+                Text("Top 6", maxLines = 1, softWrap = false)
             }
         }
 

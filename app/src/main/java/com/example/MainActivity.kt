@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -81,7 +82,7 @@ sealed class FreeQuestDest(
     data object Search : FreeQuestDest("search", "Search", Icons.Filled.Search, Icons.Outlined.Search)
     data object Crawler : FreeQuestDest("crawler", "Crawler", Icons.Filled.Radar, Icons.Outlined.Radar)
     data object Saved : FreeQuestDest("saved", "Saved", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder)
-    data object Diagnostics : FreeQuestDest("diagnostics", "Diagnostics", Icons.Filled.Troubleshoot, Icons.Outlined.Troubleshoot)
+    data object Diagnostics : FreeQuestDest("diagnostics", "System", Icons.Filled.Troubleshoot, Icons.Outlined.Troubleshoot)
 
     companion object {
         val all = listOf(Discover, Search, Crawler, Saved, Diagnostics)
@@ -133,9 +134,11 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
     val huntTipLoading by vm.huntTipLoading.collectAsStateWithLifecycle()
     val huntTip by vm.huntTip.collectAsStateWithLifecycle()
     val huntTipError by vm.huntTipError.collectAsStateWithLifecycle()
+    val nameCrawlState by vm.nameCrawlState.collectAsStateWithLifecycle()
     val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    var openSearchInNameMode by remember { mutableStateOf(false) }
     var selectedResourceId by remember { mutableStateOf<String?>(null) }
     val selectedResource: ResourceItem? = remember(selectedResourceId, resources) {
         selectedResourceId?.let { id -> resources.firstOrNull { it.id == id } }
@@ -200,7 +203,10 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                 FreeQuestDest.Saved.route -> "Saved Ledger"
                                 else -> "Diagnostics"
                             },
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -228,7 +234,14 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                         contentDescription = dest.label
                                     )
                                 },
-                                label = { Text(dest.label, maxLines = 1) },
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 modifier = Modifier.testTag("nav_${dest.route}")
                             )
                         }
@@ -260,7 +273,14 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                         contentDescription = dest.label
                                     )
                                 },
-                                label = { Text(dest.label) }
+                                label = {
+                                    Text(
+                                        text = dest.label,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             )
                         }
                     }
@@ -307,6 +327,12 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                         launchSingleTop = true
                                     }
                                 },
+                                onOpenNameSearch = {
+                                    openSearchInNameMode = true
+                                    navController.navigate(FreeQuestDest.Search.route) {
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onSelectResource = { selectedResourceId = it.id },
                                 onToggleSave = { item, saved -> vm.toggleBookmark(item, saved) },
                                 onOpenUrl = openUrl
@@ -319,6 +345,9 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                 results = searchResults,
                                 savedEntries = savedEntries,
                                 savedSearches = savedSearches,
+                                nameCrawlState = nameCrawlState,
+                                initialNameMode = openSearchInNameMode,
+                                onConsumeInitialNameMode = { openSearchInNameMode = false },
                                 onQueryChange = vm::updateSearchQuery,
                                 onUpdateFilters = vm::updateSearchFilters,
                                 onResetFilters = vm::resetSearchFilters,
@@ -326,7 +355,15 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                 onDeleteSavedSearch = vm::deleteSavedSearch,
                                 onSelectResource = { selectedResourceId = it.id },
                                 onToggleSave = { item, saved -> vm.toggleBookmark(item, saved) },
-                                onOpenUrl = openUrl
+                                onOpenUrl = openUrl,
+                                onNameChange = vm::updateNameSearchQuery,
+                                onNameLocationChange = vm::updateNameLocationHint,
+                                onToggleNameScope = vm::toggleNameScope,
+                                onSetNameDepth = vm::setNameCrawlDepth,
+                                onStartNameCrawl = vm::startNameCrawl,
+                                onStopNameCrawl = vm::stopNameCrawl,
+                                onClearNameCrawl = vm::clearNameCrawl,
+                                onSaveNameMatch = vm::saveNameMatch
                             )
                         }
                         composable(FreeQuestDest.Crawler.route) {

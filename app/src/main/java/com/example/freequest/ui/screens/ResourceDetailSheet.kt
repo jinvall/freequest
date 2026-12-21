@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.freequest.core.model.ResourceItem
 import com.example.freequest.ui.AiAuditUiState
@@ -76,11 +77,15 @@ fun ResourceDetailSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                EligibilityTierBadge(tier = item.tier)
+                EligibilityTierBadge(tier = item.tier, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = "Risk: ${item.scores.riskLevel.label}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -100,7 +105,7 @@ fun ResourceDetailSheet(
                 ) {
                     Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Open Source")
+                    Text("Open Source", maxLines = 1, softWrap = false)
                 }
                 OutlinedButton(
                     onClick = onToggleSave,
@@ -112,7 +117,7 @@ fun ResourceDetailSheet(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isSaved) "Saved" else "Save")
+                    Text(if (isSaved) "Saved" else "Save", maxLines = 1, softWrap = false)
                 }
             }
 
@@ -184,6 +189,7 @@ fun ResourceDetailSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        Spacer(Modifier.width(10.dp))
                         Button(
                             onClick = onRunAiAudit,
                             enabled = !isAuditing,
@@ -198,7 +204,7 @@ fun ResourceDetailSheet(
                             } else {
                                 Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Audit")
+                                Text("Audit", maxLines = 1, softWrap = false)
                             }
                         }
                     }

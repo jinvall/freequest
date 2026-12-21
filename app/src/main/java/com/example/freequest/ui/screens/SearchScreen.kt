@@ -55,6 +55,9 @@ import com.example.freequest.core.model.ResourceItem
 import com.example.freequest.core.model.SavedEntry
 import com.example.freequest.core.model.SavedSearch
 import com.example.freequest.core.model.SearchFilters
+import com.example.freequest.discovery.NameCrawlState
+import com.example.freequest.discovery.NameMatchResult
+import com.example.freequest.discovery.NameSearchScope
 import com.example.freequest.search.SearchEngine
 import com.example.freequest.ui.components.EmptyStatePanel
 import com.example.freequest.ui.components.ResourceResultCard
@@ -67,6 +70,9 @@ fun SearchScreen(
     results: List<ResourceItem>,
     savedEntries: List<SavedEntry>,
     savedSearches: List<SavedSearch>,
+    nameCrawlState: NameCrawlState,
+    initialNameMode: Boolean = false,
+    onConsumeInitialNameMode: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onUpdateFilters: ((SearchFilters) -> SearchFilters) -> Unit,
     onResetFilters: () -> Unit,
@@ -74,9 +80,24 @@ fun SearchScreen(
     onDeleteSavedSearch: (String) -> Unit,
     onSelectResource: (ResourceItem) -> Unit,
     onToggleSave: (ResourceItem, Boolean) -> Unit,
-    onOpenUrl: (String) -> Unit
+    onOpenUrl: (String) -> Unit,
+    onNameChange: (String) -> Unit,
+    onNameLocationChange: (String) -> Unit,
+    onToggleNameScope: (NameSearchScope) -> Unit,
+    onSetNameDepth: (Int) -> Unit,
+    onStartNameCrawl: (List<String>) -> Unit,
+    onStopNameCrawl: () -> Unit,
+    onClearNameCrawl: () -> Unit,
+    onSaveNameMatch: (NameMatchResult) -> Unit
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
+    var nameMode by remember { mutableStateOf(initialNameMode) }
+    androidx.compose.runtime.LaunchedEffect(initialNameMode) {
+        if (initialNameMode) {
+            nameMode = true
+            onConsumeInitialNameMode()
+        }
+    }
     val savedIds = savedEntries.map { it.resourceId }.toSet()
 
     val activeFilterCount = listOf(
@@ -102,6 +123,42 @@ fun SearchScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !nameMode,
+                        onClick = { nameMode = false },
+                        label = { Text("Products & Cash", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.weight(1f).testTag("search_mode_products")
+                    )
+                    FilterChip(
+                        selected = nameMode,
+                        onClick = { nameMode = true },
+                        label = { Text("Name Crawl (WWW)", maxLines = 1, softWrap = false) },
+                        modifier = Modifier.weight(1f).testTag("search_mode_name")
+                    )
+                }
+            }
+
+            if (nameMode) {
+                item {
+                    NameSearchSection(
+                        state = nameCrawlState,
+                        onNameChange = onNameChange,
+                        onLocationChange = onNameLocationChange,
+                        onToggleScope = onToggleNameScope,
+                        onSetDepth = onSetNameDepth,
+                        onStartCrawl = onStartNameCrawl,
+                        onStopCrawl = onStopNameCrawl,
+                        onClear = onClearNameCrawl,
+                        onSaveMatch = onSaveNameMatch,
+                        onOpenUrl = onOpenUrl
+                    )
+                }
+            } else {
             item {
                 OutlinedTextField(
                     value = query,
@@ -251,11 +308,14 @@ fun SearchScreen(
                     Text(
                         text = "${results.size} result(s)",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.weight(1f)
                     )
                     if (activeFilterCount > 0) {
                         TextButton(onClick = onResetFilters) {
-                            Text("Reset filters")
+                            Text("Reset filters", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -278,6 +338,7 @@ fun SearchScreen(
                         onOpenUrl = { onOpenUrl(item.directClaimUrl) }
                     )
                 }
+            }
             }
 
             item { Spacer(Modifier.height(12.dp)) }

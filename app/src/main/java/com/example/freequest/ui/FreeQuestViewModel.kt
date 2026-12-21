@@ -24,8 +24,14 @@ import com.example.freequest.core.model.SavedSearch
 import com.example.freequest.core.model.ScanSchedule
 import com.example.freequest.core.model.SearchFilters
 import com.example.freequest.core.model.TestSuiteResult
+import com.example.freequest.crawler.HttpFetcher
 import com.example.freequest.crawler.UrlCanonicalizer
+import com.example.freequest.deduplication.DeduplicationEngine
 import com.example.freequest.discovery.DiscoveryCoordinator
+import com.example.freequest.discovery.NameCrawlState
+import com.example.freequest.discovery.NameMatchResult
+import com.example.freequest.discovery.NameSearchEngine
+import com.example.freequest.discovery.NameSearchScope
 import com.example.freequest.platform.android.ExportFormat
 import com.example.freequest.platform.android.ExportManager
 import com.example.freequest.platform.android.FreeQuestNotifier
@@ -36,13 +42,16 @@ import com.example.freequest.storage.FreeQuestDatabase
 import com.example.freequest.storage.FreeQuestRepository
 import com.example.freequest.storage.PreferencesRepository
 import com.example.freequest.testing.VerificationTestSuite
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -173,11 +182,140 @@ class FreeQuestViewModel(application: Application) : AndroidViewModel(applicatio
     private val _huntTipError = MutableStateFlow<String?>(null)
     val huntTipError: StateFlow<String?> = _huntTipError.asStateFlow()
 
+    private val _nameCrawlState = MutableStateFlow(NameCrawlState())
+    val nameCrawlState: StateFlow<NameCrawlState> = _nameCrawlState.asStateFlow()
+    private var nameCrawlJob: Job? = null
+    private val nameFetcher = HttpFetcher()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
+    }
+
+    fun updateNameSearchQuery(name: String) {
+        _nameCrawlState.update { it.copy(fullName = name) }
+    }
+
+    fun updateNameLocationHint(location: String) {
+        _nameCrawlState.update { it.copy(locationHint = location) }
+    }
+
+    fun toggleNameScope(scope: NameSearchScope) {
+        _nameCrawlState.update { st ->
+            val next = if (scope in st.selectedScopes && st.selectedScopes.size > 1) {
+                st.selectedScopes - scope
+            } else {
+                st.selectedScopes + scope
+            }
+            st.copy(selectedScopes = next)
+        }
+    }
+
+    fun setNameCrawlDepth(depth: Int) {
+        _nameCrawlState.update { it.copy(maxDepth = depth.coerceIn(0, 4)) }
+    }
+
+    fun startNameCrawl(extraSeedUrls: List<String> = emptyList()) {
+        val current = _nameCrawlState.value
+        val cleanName = current.fullName.trim()
+        if (cleanName.length < 2) {
+            _snackbarMessage.value = "Enter your full name to search & crawl the web."
+            return
+        }
+        nameCrawlJob?.cancel()
+        val respectRobots = preferences.value.respectRobotsTxt
+        _nameCrawlState.update {
+            it.copy(
+                isRunning = true,
+                pagesCrawled = 0,
+                linksDiscovered = 0,
+                results = emptyList(),
+                statusMessage = "Starting web search & crawl for \"$cleanName\"..."
+            )
+        }
+        nameCrawlJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val existing = repository.getAllResourcesOnce().toMutableList()
+                val results = NameSearchEngine.crawlNameAcrossWeb(
+                    fetcher = nameFetcher,
+                    fullName = cleanName,
+                    locationHint = current.locationHint.trim(),
+                    scopes = current.selectedScopes,
+                    extraSeedUrls = extraSeedUrls,
+                    maxDepth = current.maxDepth,
+                    maxPages = current.maxPages,
+                    respectRobots = respectRobots,
+                    onProgress = { pages, links, message, partial ->
+                        _nameCrawlState.update {
+                            it.copy(
+                                pagesCrawled = pages,
+                                linksDiscovered = links,
+                                statusMessage = message,
+                                results = partial
+                            )
+                        }
+                    },
+                    onResourceVerified = { verified ->
+                        val dup = DeduplicationEngine.checkDuplicate(verified, existing)
+                        if (!dup.isDuplicate) {
+                            repository.upsertResource(verified)
+                            existing.add(verified)
+                        }
+                    }
+                )
+                repository.log(
+                    "INFO",
+                    "name-crawl",
+                    "",
+                    "Name crawl completed for \"$cleanName\": ${results.size} result(s) found."
+                )
+                _nameCrawlState.update {
+                    it.copy(
+                        isRunning = false,
+                        results = results,
+                        lastSearchedEpochMs = System.currentTimeMillis()
+                    )
+                }
+            } catch (_: CancellationException) {
+                _nameCrawlState.update {
+                    it.copy(isRunning = false, statusMessage = "Name crawl stopped.")
+                }
+            } catch (e: Exception) {
+                repository.log("ERROR", "name-crawl", "", "Name crawl failed: ${e.localizedMessage}")
+                _nameCrawlState.update {
+                    it.copy(isRunning = false, statusMessage = "Name crawl error: ${e.localizedMessage}")
+                }
+            }
+        }
+    }
+
+    fun stopNameCrawl() {
+        nameCrawlJob?.cancel()
+        nameCrawlJob = null
+        _nameCrawlState.update {
+            it.copy(isRunning = false, statusMessage = "Name crawl stopped by user.")
+        }
+    }
+
+    fun clearNameCrawl() {
+        nameCrawlJob?.cancel()
+        nameCrawlJob = null
+        _nameCrawlState.value = NameCrawlState()
+    }
+
+    fun saveNameMatch(match: NameMatchResult) {
+        val candidate = match.resourceCandidate ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.upsertResource(candidate)
+            repository.saveResource(
+                resourceId = candidate.id,
+                collectionName = "Name Matches",
+                notes = "Found during name crawl: ${match.evidenceSnippet.take(160)}"
+            )
+            _snackbarMessage.value = "Saved \"${candidate.title}\" to Name Matches."
+        }
     }
 
     fun updateHuntQuery(q: String) {

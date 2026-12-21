@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.freequest.core.model.CrawlLogEntry
 import com.example.freequest.core.model.DiagnosticsSnapshot
@@ -84,17 +85,19 @@ fun DiagnosticsScreen(
                             accentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         MetricStatCard(
                             label = "RAM Used",
                             value = "${diagnostics.memoryUsedMb} MB",
                             accentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
+                        MetricStatCard("Connectors", "${diagnostics.activeConnectors}/${diagnostics.totalConnectors}", TierAFg, Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         MetricStatCard("Queued URLs", diagnostics.queuedUrls.toString(), TierBFg, Modifier.weight(1f))
                         MetricStatCard("Failed URLs", diagnostics.failedUrls.toString(), TierDFg, Modifier.weight(1f))
-                        MetricStatCard("Connectors", "${diagnostics.activeConnectors}/${diagnostics.totalConnectors}", TierAFg, Modifier.weight(1f))
                     }
                 }
             }
@@ -174,13 +177,14 @@ fun DiagnosticsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Spacer(Modifier.width(12.dp))
                             Button(
                                 onClick = onRunTests,
                                 modifier = Modifier.testTag("run_verification_suite_button")
                             ) {
                                 Icon(Icons.Outlined.Science, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Run Tests")
+                                Text("Run Tests", maxLines = 1, softWrap = false)
                             }
                         }
 
@@ -220,7 +224,13 @@ fun DiagnosticsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Audit & Crawl Logs (${logs.size})", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Audit & Crawl Logs (${logs.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(onClick = onClearLogs) {
                         Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear logs")
                     }
@@ -255,12 +265,18 @@ fun DiagnosticsScreen(
                                         "ERROR" -> TierDFg
                                         "ROBOTS", "RATE_LIMIT", "WARN" -> TierCFg
                                         else -> MaterialTheme.colorScheme.primary
-                                    }
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = formatShortDate(log.timestampEpochMs),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                             Text(log.message, style = MaterialTheme.typography.bodySmall)
@@ -281,8 +297,16 @@ private fun TierRow(label: String, count: Int, color: androidx.compose.ui.graphi
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = color)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1, softWrap = false)
     }
 }
 

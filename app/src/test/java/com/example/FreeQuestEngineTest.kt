@@ -10,6 +10,8 @@ import com.example.freequest.crawler.RateLimiter
 import com.example.freequest.crawler.RobotsTxtParser
 import com.example.freequest.crawler.UrlCanonicalizer
 import com.example.freequest.deduplication.DeduplicationEngine
+import com.example.freequest.discovery.NameSearchEngine
+import com.example.freequest.discovery.NameSearchScope
 import com.example.freequest.extraction.ContentExtractor
 import com.example.freequest.monitoring.AvailabilityMonitor
 import com.example.freequest.scraper.HtmlExtractor
@@ -203,5 +205,34 @@ class FreeQuestEngineTest {
         assertTrue("No dev-news connectors should be enabled", (enabledIds intersect obsoleteIds).isEmpty())
         assertTrue(DefaultConnectors.urlPresets.size >= 10)
         assertTrue(DefaultConnectors.urlPresets.all { it.url.startsWith("https://") })
+    }
+
+    @Test
+    fun name_search_engine_builds_quoted_queries_and_extracts_excerpts() {
+        val query = NameSearchEngine.buildQuery("Jane Doe", "Ohio", NameSearchScope.UNCLAIMED_MONEY)
+        assertTrue(query.startsWith("\"Jane Doe\" Ohio"))
+        assertTrue(query.contains("unclaimed"))
+
+        val pageText = "Welcome to the state treasury report. Listing #44: Jane Doe is eligible for unclaimed payroll funds totaling \$240 with zero fees."
+        assertTrue(NameSearchEngine.containsExactName(pageText, "jane  doe"))
+        val excerpt = NameSearchEngine.extractNameExcerpt(pageText, "Jane Doe", radius = 25)
+        assertTrue(excerpt != null && excerpt.contains("Jane Doe"))
+
+        val ddgHtml = """
+            <table>
+              <tr><td><a class="result-link" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Ftreasury.example%2Flist">State Treasury List</a></td></tr>
+              <tr><td class="result-snippet">Official unclaimed funds notice for Jane Doe in Ohio.</td></tr>
+            </table>
+        """.trimIndent()
+        val parsed = NameSearchEngine.parseDuckDuckGoLite(
+            html = ddgHtml,
+            baseUrl = "https://lite.duckduckgo.com/lite/?q=test",
+            fullName = "Jane Doe",
+            scope = NameSearchScope.UNCLAIMED_MONEY
+        )
+        assertEquals(1, parsed.size)
+        assertEquals("https://treasury.example/list", parsed[0].url)
+        assertTrue(parsed[0].exactNameInSnippet)
+        assertTrue(NameSearchEngine.officialNamePortals.all { it.url.startsWith("https://") })
     }
 }

@@ -112,11 +112,20 @@ fun CrawlerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Crawler Control Center", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                text = "Crawler Control Center",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (progress.isRunning) (if (progress.isPaused) "PAUSED" else "RUNNING") else "IDLE",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (progress.isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (progress.isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -139,24 +148,35 @@ fun CrawlerScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TelemetryBadge("Processed", progress.pagesProcessed.toString(), Modifier.weight(1f))
-                            TelemetryBadge("Queued", progress.pagesQueued.toString(), Modifier.weight(1f))
-                            TelemetryBadge("New", progress.newDiscoveries.toString(), Modifier.weight(1f))
-                            TelemetryBadge("Dupes", progress.duplicatesConsolidated.toString(), Modifier.weight(1f))
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            TelemetryBadge("Rejected", progress.rejectedCount.toString(), Modifier.weight(1f))
-                            TelemetryBadge("Errors", progress.errorCount.toString(), Modifier.weight(1f))
-                            TelemetryBadge("429 Backoff", progress.rateLimitEvents.toString(), Modifier.weight(1f))
-                            TelemetryBadge("Robots Skip", progress.robotsBlockedEvents.toString(), Modifier.weight(1f))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TelemetryBadge("Processed", progress.pagesProcessed.toString(), Modifier.weight(1f))
+                                TelemetryBadge("Queued", progress.pagesQueued.toString(), Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TelemetryBadge("New Found", progress.newDiscoveries.toString(), Modifier.weight(1f))
+                                TelemetryBadge("Duplicates", progress.duplicatesConsolidated.toString(), Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TelemetryBadge("Rejected", progress.rejectedCount.toString(), Modifier.weight(1f))
+                                TelemetryBadge("Errors", progress.errorCount.toString(), Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                TelemetryBadge("429 Backoff", progress.rateLimitEvents.toString(), Modifier.weight(1f))
+                                TelemetryBadge("Robots Skip", progress.robotsBlockedEvents.toString(), Modifier.weight(1f))
+                            }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -230,17 +250,21 @@ fun CrawlerScreen(
                         ) {
                             val totalSelected = selectedPresetUrls.size + parseCustomUrls(customUrlInput).size
                             Text(
-                                text = "$totalSelected URL(s) ready to crawl",
+                                text = "$totalSelected URL(s) ready",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(Modifier.width(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (selectedPresetUrls.isNotEmpty() || customUrlInput.isNotBlank()) {
                                     TextButton(onClick = {
                                         selectedPresetUrls = emptySet()
                                         customUrlInput = ""
                                     }) {
-                                        Text("Clear")
+                                        Text("Clear", maxLines = 1, softWrap = false)
                                     }
                                 }
                                 Button(
@@ -252,7 +276,7 @@ fun CrawlerScreen(
                                     },
                                     modifier = Modifier.testTag("submit_url_button")
                                 ) {
-                                    Text("Crawl Now")
+                                    Text("Crawl Now", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -275,7 +299,15 @@ fun CrawlerScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Crawl Depth", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Crawl Depth",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "Depth ${preferences.maxCrawlDepth} / 6" + when {
                                     preferences.maxCrawlDepth >= 5 -> " (Deep)"
@@ -283,7 +315,9 @@ fun CrawlerScreen(
                                     else -> " (Fast)"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         Slider(
@@ -307,11 +341,21 @@ fun CrawlerScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Max Pages per Scan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Max Pages per Scan",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "${preferences.maxPagesPerScan} pages",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -374,7 +418,14 @@ fun CrawlerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Source Connectors (${connectors.size})", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = "Source Connectors (${connectors.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         IconButton(onClick = onResetToDefaults) {
                             Icon(Icons.Outlined.Restore, contentDescription = "Reset to free product & cash defaults")
@@ -385,7 +436,7 @@ fun CrawlerScreen(
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Add")
+                            Text("Add", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -472,9 +523,9 @@ private fun TelemetryBadge(label: String, value: String, modifier: Modifier = Mo
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         shape = RoundedCornerShape(8.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -505,6 +556,7 @@ private fun ConnectorCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Spacer(Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onDelete != null) {
                         IconButton(onClick = onDelete) {

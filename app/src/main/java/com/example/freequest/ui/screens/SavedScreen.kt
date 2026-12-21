@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.freequest.core.model.ClaimStatus
 import com.example.freequest.core.model.ResourceItem
@@ -105,12 +107,12 @@ fun SavedScreen(
                             OutlinedButton(onClick = onBackup, modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Outlined.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Backup DB")
+                                Text("Backup DB", maxLines = 1, softWrap = false)
                             }
                             OutlinedButton(onClick = onRestore, modifier = Modifier.weight(1f)) {
                                 Icon(Icons.Outlined.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Restore DB")
+                                Text("Restore DB", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -154,10 +156,15 @@ fun SavedScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 EligibilityTierBadge(tier = item.tier)
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "${entry.collectionName} · ${entry.status.label}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                             Text(item.title, style = MaterialTheme.typography.titleMedium)
@@ -168,17 +175,20 @@ fun SavedScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 OutlinedButton(onClick = { onSelectResource(item) }) {
-                                    Text("Evidence")
+                                    Text("Evidence", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(onClick = { editingEntry = item to entry }) {
                                     Icon(Icons.Outlined.EditNote, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Notes")
+                                    Text("Notes", maxLines = 1, softWrap = false)
                                 }
                                 TextButton(onClick = { onRemoveSaved(item) }) {
-                                    Text("Remove")
+                                    Text("Remove", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
