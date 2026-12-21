@@ -58,13 +58,40 @@ enum class EligibilityTier(
     )
 }
 
-enum class ResourceCategory(val displayName: String) {
-    PHYSICAL_GOODS("Physical Goods"),
-    MONEY_AND_FINANCE("Financial Grants"),
-    DIGITAL_PRODUCTS("Digital Products"),
-    SERVICES("Free Services"),
-    EXPERIENCES("Events & Experiences"),
-    OPPORTUNITIES("Opportunities")
+enum class CategoryGroup(val displayName: String) {
+    CASH_AND_AID("Cash & Aid"),
+    FREE_PRODUCTS("Free Products"),
+    SERVICES_AND_MORE("Services & More")
+}
+
+enum class ResourceCategory(
+    val displayName: String,
+    val group: CategoryGroup,
+    val searchKeywords: String
+) {
+    CASH_GRANTS("Cash Grants & Aid", CategoryGroup.CASH_AND_AID, "cash grant no repayment emergency assistance"),
+    UNCLAIMED_MONEY("Unclaimed Money", CategoryGroup.CASH_AND_AID, "unclaimed property unclaimed money state treasury"),
+    SETTLEMENTS("Settlements (No Proof)", CategoryGroup.CASH_AND_AID, "class action settlement no proof of purchase cash payout"),
+    UTILITY_RENT("Utility & Rent Help", CategoryGroup.CASH_AND_AID, "utility bill assistance rent relief LIHEAP"),
+    MONEY_AND_FINANCE("Public Benefits", CategoryGroup.CASH_AND_AID, "government benefits financial assistance program"),
+    FREE_FOOD("Food & Groceries", CategoryGroup.FREE_PRODUCTS, "free groceries food pantry free meal giveaway"),
+    HOUSEHOLD_FURNITURE("Furniture & Home", CategoryGroup.FREE_PRODUCTS, "free furniture couch bed household items local"),
+    ELECTRONICS("Electronics & Laptops", CategoryGroup.FREE_PRODUCTS, "free laptop computer phone electronics giveaway"),
+    CLOTHING_SHOES("Clothing & Shoes", CategoryGroup.FREE_PRODUCTS, "free clothes winter coat shoes closet"),
+    BABY_KIDS("Baby & Kids", CategoryGroup.FREE_PRODUCTS, "free baby gear diapers formula stroller toys"),
+    HEALTH_HYGIENE("Health & Hygiene", CategoryGroup.FREE_PRODUCTS, "free hygiene kit health clinic toiletries supplies"),
+    TOOLS_HARDWARE("Tools & Hardware", CategoryGroup.FREE_PRODUCTS, "free tools hardware building materials wood"),
+    APPLIANCES("Appliances", CategoryGroup.FREE_PRODUCTS, "free washer dryer fridge microwave appliance"),
+    OFFICE_SCHOOL("Office & School", CategoryGroup.FREE_PRODUCTS, "free school supplies backpacks desk office supplies"),
+    PET_SUPPLIES("Pet Supplies", CategoryGroup.FREE_PRODUCTS, "free pet food supplies shelter pantry"),
+    FREE_SAMPLES("Free Samples ($0 S&H)", CategoryGroup.FREE_PRODUCTS, "free sample no shipping fee no purchase necessary"),
+    LOCAL_GIVEAWAYS("Local Giveaways", CategoryGroup.FREE_PRODUCTS, "free giveaway local curb alert freecycle"),
+    PHYSICAL_GOODS("General Free Goods", CategoryGroup.FREE_PRODUCTS, "free item giveaway no purchase"),
+    SERVICES("Free Services & Wi-Fi", CategoryGroup.SERVICES_AND_MORE, "free internet wifi legal aid repair service"),
+    BOOKS_MEDIA("Books & Media", CategoryGroup.SERVICES_AND_MORE, "free books ebook audiobook library"),
+    EXPERIENCES("Events & Activities", CategoryGroup.SERVICES_AND_MORE, "free museum event concert workshop admission"),
+    DIGITAL_PRODUCTS("Software & Digital", CategoryGroup.SERVICES_AND_MORE, "free open source software no subscription"),
+    OPPORTUNITIES("Grants & Training", CategoryGroup.SERVICES_AND_MORE, "free certification training scholarship contest")
 }
 
 enum class TriStateCondition(val label: String) {
@@ -338,4 +365,27 @@ data class TestSuiteResult(
     val category: String,
     val passed: Boolean,
     val detail: String
+)
+
+data class UrlPreset(
+    val label: String,
+    val url: String,
+    val type: String, // RSS, DIRECTORY, SITEMAP
+    val category: ResourceCategory,
+    val description: String
+)
+
+data class ProductWish(
+    val id: String = UUID.randomUUID().toString(),
+    val query: String,
+    val category: ResourceCategory? = null,
+    val createdAtEpochMs: Long = System.currentTimeMillis()
+)
+
+data class HuntTipResult(
+    val query: String,
+    val suggestedKeywords: List<String>,
+    val bestPlacesToCheck: List<String>,
+    val redFlagsToAvoid: List<String>,
+    val modelUsed: String
 )

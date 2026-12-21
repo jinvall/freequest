@@ -8,8 +8,12 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.example.freequest.core.model.ResourceCategory
 import com.example.freequest.core.model.ScanSchedule
+import com.example.freequest.crawler.HttpFetcher
+import com.example.freequest.crawler.UrlCanonicalizer
 import com.example.freequest.discovery.DiscoveryCoordinator
+import com.example.freequest.discovery.ProductSearchEngine
 import com.example.freequest.storage.FreeQuestDatabase
 import com.example.freequest.storage.FreeQuestRepository
 import com.example.freequest.storage.PreferencesRepository
@@ -27,13 +31,15 @@ class FreeQuestScanWorker(
             val repo = FreeQuestRepository(applicationContext, db.dao())
             val prefsRepo = PreferencesRepository(applicationContext)
             val prefs = prefsRepo.preferences.first()
+            val fetcher = HttpFetcher()
             val coordinator = DiscoveryCoordinator(
                 repository = repo,
                 preferencesRepository = prefsRepo,
+                fetcher = fetcher,
                 onNewQualifyingOffers = { qualifying, financial ->
                     if (prefs.notifications.enabled && prefs.notifications.newQualifyingOffers) {
                         val extra = if (financial > 0 && prefs.notifications.financialAssistance) {
-                            " including $financial financial assistance item(s)"
+                            " including $financial cash & aid item(s)"
                         } else ""
                         FreeQuestNotifier.postDiscoveryAlert(
                             applicationContext,
@@ -43,6 +49,33 @@ class FreeQuestScanWorker(
                     }
                 }
             )
+            // Also queue live search hits for up to 3 saved Free Watchlist items
+            prefs.wishlist.take(3).forEach { wish ->
+                val hits = ProductSearchEngine.searchWeb(
+                    fetcher = fetcher,
+                    productQuery = wish.query,
+                    category = wish.category,
+                    maxResults = 4
+                )
+                hits.forEach { hit ->
+                    val domain = UrlCanonicalizer.extractDomain(hit.url)
+                    repo.enqueueUrl(
+                        canonicalUrl = hit.url,
+                        domain = domain,
+                        category = (wish.category ?: ResourceCategory.PHYSICAL_GOODS).name,
+                        trustScore = 66,
+                        depth = 0
+                    )
+                }
+                if (hits.isNotEmpty()) {
+                    repo.log(
+                        "INFO",
+                        "watchlist",
+                        "",
+                        "Queued ${hits.size} background search hit(s) for watchlist item \"${wish.query}\"."
+                    )
+                }
+            }
             coordinator.runFullScan()
             Result.success()
         } catch (_: Exception) {

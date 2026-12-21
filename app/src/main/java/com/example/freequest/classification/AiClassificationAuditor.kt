@@ -243,4 +243,90 @@ class AiClassificationAuditor {
             Result.failure(e)
         }
     }
+
+    suspend fun suggestFreeHuntTips(productOrCashQuery: String): Result<com.example.freequest.core.model.HuntTipResult> {
+        val tipSchema = Schema.obj(
+            properties = mapOf(
+                "suggestedKeywords" to Schema.array(
+                    items = Schema.string(),
+                    description = "4-5 practical search queries to find this exact item or cash genuinely free with no purchase/trial/rebate"
+                ),
+                "bestPlacesToCheck" to Schema.array(
+                    items = Schema.string(),
+                    description = "3-5 real legitimate public programs, nonprofit networks, or giveaway communities to check"
+                ),
+                "redFlagsToAvoid" to Schema.array(
+                    items = Schema.string(),
+                    description = "3-4 common traps or scams for this item (e.g. shipping fees, trial conversions, coupon-only promos, loans)"
+                )
+            )
+        )
+        val instruction = content {
+            text(
+                "You help users find genuinely \$0 physical goods, freebies, grants, unclaimed cash, or aid. " +
+                    "Never recommend loans, paid trials, cashback apps, surveys requiring credit cards, or coupon-only discounts. " +
+                    "Be concise, practical, and honest."
+            )
+        }
+        val primary by lazy {
+            Firebase.ai.generativeModel(
+                modelName = "gemini-4-hydrogen",
+                generationConfig = generationConfig {
+                    responseMimeType = "application/json"
+                    responseSchema = tipSchema
+                    maxOutputTokens = 2048
+                    thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+                },
+                systemInstruction = instruction
+            )
+        }
+        val fallback by lazy {
+            Firebase.ai.generativeModel(
+                modelName = "gemini-3.5-flash-lite",
+                generationConfig = generationConfig {
+                    responseMimeType = "application/json"
+                    responseSchema = tipSchema
+                    maxOutputTokens = 2048
+                    thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+                },
+                systemInstruction = instruction
+            )
+        }
+        val prompt = "Give practical zero-cost discovery tips for someone looking to get free: \"$productOrCashQuery\"."
+        return try {
+            var modelUsed = "gemini-4-hydrogen"
+            val jsonString = try {
+                withTimeout(PRIMARY_TIMEOUT_MS) { runAuditStream(primary, prompt) }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                modelUsed = "gemini-3.5-flash-lite"
+                withTimeout(FALLBACK_TIMEOUT_MS) { runAuditStream(fallback, prompt) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isTransientAiFailure(e)) throw e
+                modelUsed = "gemini-3.5-flash-lite"
+                withTimeout(FALLBACK_TIMEOUT_MS) { runAuditStream(fallback, prompt) }
+            }
+            val j = JSONObject(jsonString)
+            fun listOf(key: String): List<String> {
+                val arr = j.optJSONArray(key) ?: return emptyList()
+                return (0 until arr.length()).mapNotNull { arr.optString(it).takeIf(String::isNotBlank) }
+            }
+            Result.success(
+                com.example.freequest.core.model.HuntTipResult(
+                    query = productOrCashQuery,
+                    suggestedKeywords = listOf("suggestedKeywords"),
+                    bestPlacesToCheck = listOf("bestPlacesToCheck"),
+                    redFlagsToAvoid = listOf("redFlagsToAvoid"),
+                    modelUsed = modelUsed
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI hunt tips failed", e)
+            Result.failure(e)
+        }
+    }
 }

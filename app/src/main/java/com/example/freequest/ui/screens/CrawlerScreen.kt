@@ -25,7 +25,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +36,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -51,13 +52,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.freequest.connector.DefaultConnectors
 import com.example.freequest.core.model.ConnectorConfig
 import com.example.freequest.core.model.CrawlProgressState
 import com.example.freequest.core.model.CrawlStrategy
 import com.example.freequest.core.model.ResourceCategory
 import com.example.freequest.core.model.ScanSchedule
+import com.example.freequest.core.model.UrlPreset
 import com.example.freequest.storage.AppPreferences
+import com.example.freequest.ui.components.MultiUrlPresetPicker
 import com.example.freequest.ui.components.formatShortDate
+import com.example.freequest.ui.components.parseCustomUrls
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -69,17 +75,20 @@ fun CrawlerScreen(
     onPauseScan: () -> Unit,
     onResumeScan: () -> Unit,
     onStopScan: () -> Unit,
-    onSubmitUrl: (String, ResourceCategory) -> Unit,
+    onSubmitMultipleUrls: (List<String>, ResourceCategory) -> Unit,
     onToggleConnector: (ConnectorConfig, Boolean) -> Unit,
-    onAddConnector: (String, String, String, ResourceCategory) -> Unit,
+    onAddMultipleConnectors: (List<UrlPreset>, List<String>, String, String, ResourceCategory) -> Unit,
+    onResetToDefaults: () -> Unit,
     onDeleteConnector: (String) -> Unit,
     onSetSchedule: (ScanSchedule) -> Unit,
     onSetStrategy: (CrawlStrategy) -> Unit,
     onSetMaxDepth: (Int) -> Unit,
+    onSetMaxPages: (Int) -> Unit,
     onSetRespectRobots: (Boolean) -> Unit
 ) {
-    var targetUrl by remember { mutableStateOf("") }
-    var targetCategory by remember { mutableStateOf(ResourceCategory.DIGITAL_PRODUCTS) }
+    var customUrlInput by remember { mutableStateOf("") }
+    var selectedPresetUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var targetCategory by remember { mutableStateOf(ResourceCategory.PHYSICAL_GOODS) }
     var showAddConnector by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -188,51 +197,7 @@ fun CrawlerScreen(
                 }
             }
 
-            item {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Submit Targeted URL", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(
-                            value = targetUrl,
-                            onValueChange = { targetUrl = it },
-                            placeholder = { Text("https://example.org/free-resource") },
-                            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("submit_url_input")
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Category: ${targetCategory.displayName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Button(
-                                onClick = {
-                                    if (targetUrl.isNotBlank()) {
-                                        onSubmitUrl(targetUrl, targetCategory)
-                                        targetUrl = ""
-                                    }
-                                },
-                                modifier = Modifier.testTag("submit_url_button")
-                            ) {
-                                Text("Crawl URL")
-                            }
-                        }
-                    }
-                }
-            }
-
+            // Multi-URL Picker + Custom URL Submission
             item {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -241,19 +206,125 @@ fun CrawlerScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Schedule & Politeness", style = MaterialTheme.typography.titleMedium)
-                        Text("WorkManager Background Schedule", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ScanSchedule.entries.forEach { s ->
+                        Text("Crawl Multiple Sources or Enter URL(s)", style = MaterialTheme.typography.titleMedium)
+                        MultiUrlPresetPicker(
+                            selectedPresetUrls = selectedPresetUrls,
+                            customUrlText = customUrlInput,
+                            onTogglePreset = { preset ->
+                                selectedPresetUrls = if (preset.url in selectedPresetUrls) {
+                                    selectedPresetUrls - preset.url
+                                } else {
+                                    selectedPresetUrls + preset.url
+                                }
+                            },
+                            onSelectAllGroup = { group ->
+                                selectedPresetUrls = selectedPresetUrls + group.map { it.url }
+                            },
+                            onCustomUrlChange = { customUrlInput = it }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val totalSelected = selectedPresetUrls.size + parseCustomUrls(customUrlInput).size
+                            Text(
+                                text = "$totalSelected URL(s) ready to crawl",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (selectedPresetUrls.isNotEmpty() || customUrlInput.isNotBlank()) {
+                                    TextButton(onClick = {
+                                        selectedPresetUrls = emptySet()
+                                        customUrlInput = ""
+                                    }) {
+                                        Text("Clear")
+                                    }
+                                }
+                                Button(
+                                    onClick = {
+                                        val all = (selectedPresetUrls + parseCustomUrls(customUrlInput)).distinct()
+                                        onSubmitMultipleUrls(all, targetCategory)
+                                        selectedPresetUrls = emptySet()
+                                        customUrlInput = ""
+                                    },
+                                    modifier = Modifier.testTag("submit_url_button")
+                                ) {
+                                    Text("Crawl Now")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Deeper Crawl Depth (0–6) & Page Budget (10–150)
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Crawl Depth, Budget & Schedule", style = MaterialTheme.typography.titleMedium)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Crawl Depth", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "Depth ${preferences.maxCrawlDepth} / 6" + when {
+                                    preferences.maxCrawlDepth >= 5 -> " (Deep)"
+                                    preferences.maxCrawlDepth >= 3 -> " (Thorough)"
+                                    else -> " (Fast)"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = preferences.maxCrawlDepth.toFloat(),
+                            onValueChange = { onSetMaxDepth(it.roundToInt()) },
+                            valueRange = 0f..6f,
+                            steps = 5,
+                            modifier = Modifier.testTag("crawl_depth_slider")
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(1 to "Quick 1", 3 to "Thorough 3", 5 to "Deep 5", 6 to "Max 6").forEach { (d, lbl) ->
                                 FilterChip(
-                                    selected = preferences.schedule == s,
-                                    onClick = { onSetSchedule(s) },
-                                    label = { Text(s.label) }
+                                    selected = preferences.maxCrawlDepth == d,
+                                    onClick = { onSetMaxDepth(d) },
+                                    label = { Text(lbl) }
                                 )
                             }
                         }
 
-                        Text("Traversal Strategy & Depth", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Max Pages per Scan", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = "${preferences.maxPagesPerScan} pages",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(20, 40, 60, 100, 150).forEach { count ->
+                                FilterChip(
+                                    selected = preferences.maxPagesPerScan == count,
+                                    onClick = { onSetMaxPages(count) },
+                                    label = { Text("$count") }
+                                )
+                            }
+                        }
+
+                        Text("Traversal Strategy", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             CrawlStrategy.entries.forEach { st ->
                                 FilterChip(
@@ -262,11 +333,15 @@ fun CrawlerScreen(
                                     label = { Text(st.label) }
                                 )
                             }
-                            listOf(0, 1, 2).forEach { depth ->
+                        }
+
+                        Text("Background Scan Schedule (WorkManager)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ScanSchedule.entries.forEach { s ->
                                 FilterChip(
-                                    selected = preferences.maxCrawlDepth == depth,
-                                    onClick = { onSetMaxDepth(depth) },
-                                    label = { Text("Depth $depth") }
+                                    selected = preferences.schedule == s,
+                                    onClick = { onSetSchedule(s) },
+                                    label = { Text(s.label) }
                                 )
                             }
                         }
@@ -300,13 +375,18 @@ fun CrawlerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Source Connectors (${connectors.size})", style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(
-                        onClick = { showAddConnector = true },
-                        modifier = Modifier.testTag("add_connector_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Add Source")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IconButton(onClick = onResetToDefaults) {
+                            Icon(Icons.Outlined.Restore, contentDescription = "Reset to free product & cash defaults")
+                        }
+                        OutlinedButton(
+                            onClick = { showAddConnector = true },
+                            modifier = Modifier.testTag("add_connector_button")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add")
+                        }
                     }
                 }
             }
@@ -315,7 +395,7 @@ fun CrawlerScreen(
                 ConnectorCard(
                     connector = conn,
                     onToggle = { enabled -> onToggleConnector(conn, enabled) },
-                    onDelete = if (conn.id.startsWith("custom_")) ({ onDeleteConnector(conn.id) }) else null
+                    onDelete = if (conn.id.startsWith("custom_") || conn.id.startsWith("preset_")) ({ onDeleteConnector(conn.id) }) else null
                 )
             }
 
@@ -325,26 +405,37 @@ fun CrawlerScreen(
 
     if (showAddConnector) {
         var name by remember { mutableStateOf("") }
-        var url by remember { mutableStateOf("") }
+        var customUrls by remember { mutableStateOf("") }
+        var chosenPresetUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
         var type by remember { mutableStateOf("RSS") }
+
         AlertDialog(
             onDismissRequest = { showAddConnector = false },
-            title = { Text("Add Public Source Connector") },
+            title = { Text("Add Free Product & Cash Source(s)") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Display Name") },
+                        label = { Text("Display Name (for single custom URL)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text("Feed or Page URL (https://)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    MultiUrlPresetPicker(
+                        selectedPresetUrls = chosenPresetUrls,
+                        customUrlText = customUrls,
+                        onTogglePreset = { preset ->
+                            chosenPresetUrls = if (preset.url in chosenPresetUrls) {
+                                chosenPresetUrls - preset.url
+                            } else {
+                                chosenPresetUrls + preset.url
+                            }
+                        },
+                        onSelectAllGroup = { grp ->
+                            chosenPresetUrls = chosenPresetUrls + grp.map { it.url }
+                        },
+                        onCustomUrlChange = { customUrls = it },
+                        compactHeight = true
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("RSS", "SITEMAP", "DIRECTORY").forEach { t ->
@@ -360,10 +451,12 @@ fun CrawlerScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onAddConnector(name, url, type, ResourceCategory.DIGITAL_PRODUCTS)
+                        val presets = DefaultConnectors.urlPresets.filter { it.url in chosenPresetUrls }
+                        val parsedCustom = parseCustomUrls(customUrls)
+                        onAddMultipleConnectors(presets, parsedCustom, name, type, ResourceCategory.PHYSICAL_GOODS)
                         showAddConnector = false
                     }
-                ) { Text("Add") }
+                ) { Text("Add Selected") }
             },
             dismissButton = {
                 TextButton(onClick = { showAddConnector = false }) { Text("Cancel") }
@@ -407,7 +500,7 @@ private fun ConnectorCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(connector.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        text = "${connector.type} · Trust ${connector.trustScore} · ${connector.itemsDiscovered} found",
+                        text = "${connector.type} · ${connector.defaultCategory.displayName} · Trust ${connector.trustScore} · ${connector.itemsDiscovered} found",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

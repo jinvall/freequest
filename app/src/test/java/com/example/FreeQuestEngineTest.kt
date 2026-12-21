@@ -1,6 +1,8 @@
 package com.example
 
+import com.example.freequest.connector.DefaultConnectors
 import com.example.freequest.core.model.AvailabilityStatus
+import com.example.freequest.core.model.CategoryGroup
 import com.example.freequest.core.model.EligibilityTier
 import com.example.freequest.core.model.ResourceCategory
 import com.example.freequest.core.model.SearchFilters
@@ -13,6 +15,7 @@ import com.example.freequest.monitoring.AvailabilityMonitor
 import com.example.freequest.scraper.HtmlExtractor
 import com.example.freequest.search.SearchEngine
 import com.example.freequest.testing.VerificationTestSuite
+import com.example.freequest.ui.components.parseCustomUrls
 import com.example.freequest.verification.VerificationPipeline
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -145,5 +148,60 @@ class FreeQuestEngineTest {
         assertTrue(outcome.isDuplicate)
         val merged = DeduplicationEngine.mergeDuplicate(a, b)
         assertTrue(merged.alternateSources.contains("https://mirror-b.org/guide"))
+    }
+
+    @Test
+    fun expanded_categories_classify_products_and_cash_accurately() {
+        val cases = listOf(
+            "State Unclaimed Property Cash Search" to ResourceCategory.UNCLAIMED_MONEY,
+            "Open Class Action Settlement Payout No Proof Required" to ResourceCategory.SETTLEMENTS,
+            "LIHEAP Utility Bill and Rent Relief Assistance" to ResourceCategory.UTILITY_RENT,
+            "Community Food Pantry Free Groceries Distribution" to ResourceCategory.FREE_FOOD,
+            "Free Baby Diapers Formula and Stroller Giveaway" to ResourceCategory.BABY_KIDS,
+            "Refurbished Free Laptop Computer for Families" to ResourceCategory.ELECTRONICS,
+            "Curb Alert Free Wooden Sofa Couch Furniture" to ResourceCategory.HOUSEHOLD_FURNITURE
+        )
+        cases.forEach { (title, expected) ->
+            val extracted = ContentExtractor.extractFromPage(
+                HtmlExtractor.parse(
+                    "<html><head><title>$title</title></head><body><p>100% free $title with no purchase necessary.</p></body></html>",
+                    "https://example.org/${expected.name.lowercase()}"
+                )
+            )
+            assertEquals("Expected $expected for '$title'", expected, extracted.category)
+        }
+        assertTrue(ResourceCategory.entries.size >= 20)
+        assertTrue(ResourceCategory.entries.any { it.group == CategoryGroup.CASH_AND_AID })
+        assertTrue(ResourceCategory.entries.any { it.group == CategoryGroup.FREE_PRODUCTS })
+    }
+
+    @Test
+    fun parse_custom_urls_splits_and_deduplicates() {
+        val raw = """
+            https://www.freecycle.org/
+            https://www.usa.gov/unclaimed-money, https://www.freecycle.org/
+            missingmoney.com; not_a_url
+        """.trimIndent()
+        val parsed = parseCustomUrls(raw)
+        assertEquals(3, parsed.size)
+        assertEquals("https://www.freecycle.org/", parsed[0])
+        assertEquals("https://www.usa.gov/unclaimed-money", parsed[1])
+        assertEquals("missingmoney.com", parsed[2])
+    }
+
+    @Test
+    fun default_connectors_and_presets_focus_on_products_and_cash() {
+        val enabledIds = DefaultConnectors.initial.filter { it.enabled }.map { it.id }.toSet()
+        val obsoleteIds = setOf(
+            "conn_fdroid_apps",
+            "conn_mit_ocw",
+            "conn_freecodecamp",
+            "conn_nasa_opendata",
+            "conn_standard_ebooks",
+            "conn_usagov_news"
+        )
+        assertTrue("No dev-news connectors should be enabled", (enabledIds intersect obsoleteIds).isEmpty())
+        assertTrue(DefaultConnectors.urlPresets.size >= 10)
+        assertTrue(DefaultConnectors.urlPresets.all { it.url.startsWith("https://") })
     }
 }

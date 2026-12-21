@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.freequest.core.model.CategoryGroup
 import com.example.freequest.core.model.EligibilityTier
 import com.example.freequest.core.model.LocationFilter
 import com.example.freequest.core.model.ResourceCategory
@@ -134,6 +135,38 @@ fun SearchScreen(
 
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        val cashCats = remember {
+                            ResourceCategory.entries.filter { it.group == CategoryGroup.CASH_AND_AID }.toSet()
+                        }
+                        val allCashSelected = filters.categories.isNotEmpty() && filters.categories == cashCats
+                        FilterChip(
+                            selected = allCashSelected,
+                            onClick = {
+                                onUpdateFilters { f ->
+                                    f.copy(categories = if (allCashSelected) emptySet() else cashCats)
+                                }
+                            },
+                            label = { Text("Cash & Aid") },
+                            modifier = Modifier.testTag("filter_cash_and_aid")
+                        )
+                    }
+                    item {
+                        val productCats = remember {
+                            ResourceCategory.entries.filter { it.group == CategoryGroup.FREE_PRODUCTS }.toSet()
+                        }
+                        val allProductSelected = filters.categories.isNotEmpty() && filters.categories == productCats
+                        FilterChip(
+                            selected = allProductSelected,
+                            onClick = {
+                                onUpdateFilters { f ->
+                                    f.copy(categories = if (allProductSelected) emptySet() else productCats)
+                                }
+                            },
+                            label = { Text("Free Products") },
+                            modifier = Modifier.testTag("filter_free_products")
+                        )
+                    }
                     item {
                         FilterChip(
                             selected = filters.verifiedOnly,
@@ -232,7 +265,7 @@ fun SearchScreen(
                 item {
                     EmptyStatePanel(
                         title = "No matching resources",
-                        body = "Try relaxing filters or running a fresh crawl from the Crawler tab. Unverified listings are excluded whenever Verified Only is enabled."
+                        body = "Try relaxing filters, using the one-tap product finder on Discover, or running a deeper crawl from Sources & Crawler. Unverified listings stay hidden while Verified Only is on."
                     )
                 }
             } else {
@@ -330,19 +363,30 @@ fun SearchScreen(
                 }
 
                 Text("Categories", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ResourceCategory.entries.forEach { cat ->
-                        val selected = cat in filters.categories
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onUpdateFilters { f ->
-                                    val next = if (selected) f.categories - cat else f.categories + cat
-                                    f.copy(categories = next)
-                                }
-                            },
-                            label = { Text(cat.displayName) }
-                        )
+                CategoryGroup.entries.forEach { group ->
+                    val groupCats = ResourceCategory.entries.filter { it.group == group }
+                    Text(
+                        text = group.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        groupCats.forEach { cat ->
+                            val selected = cat in filters.categories
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    onUpdateFilters { f ->
+                                        val next = if (selected) f.categories - cat else f.categories + cat
+                                        f.copy(categories = next)
+                                    }
+                                },
+                                label = { Text(cat.displayName) }
+                            )
+                        }
                     }
                 }
 

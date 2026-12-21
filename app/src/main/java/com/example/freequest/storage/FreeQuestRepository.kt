@@ -38,7 +38,22 @@ class FreeQuestRepository(
     val queuedCount: Flow<Int> = dao.observeQueuedCount()
     val failedCount: Flow<Int> = dao.observeFailedCount()
 
+    private val obsoleteDevConnectorIds = setOf(
+        "conn_fdroid_apps", "conn_mit_ocw", "conn_freecodecamp",
+        "conn_nasa_opendata", "conn_standard_ebooks", "conn_usagov_news"
+    )
+
     suspend fun ensureSeedConnectors() {
+        val existing = dao.getConnectorsOnce()
+        // Automatically disable old developer-news connectors from earlier installs
+        existing.filter { it.id in obsoleteDevConnectorIds && it.enabled }.forEach { old ->
+            dao.upsertConnector(old.copy(enabled = false))
+        }
+        dao.insertConnectorsIfMissing(DefaultConnectors.initial.map { it.toEntity() })
+    }
+
+    suspend fun resetToProductAndCashDefaults() {
+        dao.getConnectorsOnce().forEach { dao.deleteConnector(it.id) }
         dao.insertConnectorsIfMissing(DefaultConnectors.initial.map { it.toEntity() })
     }
 

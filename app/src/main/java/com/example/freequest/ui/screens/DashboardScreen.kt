@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,35 +24,53 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkAdd
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.freequest.core.model.CategoryGroup
 import com.example.freequest.core.model.CrawlProgressState
 import com.example.freequest.core.model.DiagnosticsSnapshot
+import com.example.freequest.core.model.HuntTipResult
+import com.example.freequest.core.model.ProductWish
 import com.example.freequest.core.model.ResourceCategory
 import com.example.freequest.core.model.ResourceItem
 import com.example.freequest.core.model.SavedEntry
@@ -60,8 +81,10 @@ import com.example.freequest.ui.components.formatShortDate
 import com.example.ui.theme.TierAFg
 import com.example.ui.theme.TierBFg
 import com.example.ui.theme.TierCFg
+import com.example.ui.theme.TierDFg
 import com.example.ui.theme.TierEFg
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardScreen(
     resources: List<ResourceItem>,
@@ -69,6 +92,21 @@ fun DashboardScreen(
     diagnostics: DiagnosticsSnapshot,
     progress: CrawlProgressState,
     lastScanEpochMs: Long?,
+    huntQuery: String,
+    selectedHuntCategory: ResourceCategory?,
+    huntTipLoading: Boolean,
+    huntTip: HuntTipResult?,
+    huntTipError: String?,
+    showOnboardingGuide: Boolean,
+    wishlist: List<ProductWish>,
+    onHuntQueryChange: (String) -> Unit,
+    onSelectHuntCategory: (ResourceCategory?) -> Unit,
+    onFindFree: (String, ResourceCategory?) -> Unit,
+    onRequestAiTips: (String) -> Unit,
+    onClearAiTips: () -> Unit,
+    onAddWish: (String, ResourceCategory?) -> Unit,
+    onRemoveWish: (String) -> Unit,
+    onDismissGuide: () -> Unit,
     onScanNow: () -> Unit,
     onStopScan: () -> Unit,
     onSelectCategory: (ResourceCategory) -> Unit,
@@ -78,8 +116,33 @@ fun DashboardScreen(
     onOpenUrl: (String) -> Unit
 ) {
     val savedIds = savedEntries.map { it.resourceId }.toSet()
-    val verifiedItems = resources.filter { it.qualifiesForPrimary }
-    val recentlyDiscovered = resources.take(8)
+    var activeGroup by remember { mutableStateOf<CategoryGroup?>(null) }
+    var quickFeedFilter by remember { mutableStateOf("ALL") }
+
+    val quickIdeas = listOf(
+        "Cash grant" to ResourceCategory.CASH_GRANTS,
+        "Unclaimed money" to ResourceCategory.UNCLAIMED_MONEY,
+        "No-proof settlement" to ResourceCategory.SETTLEMENTS,
+        "Groceries" to ResourceCategory.FREE_FOOD,
+        "Laptop" to ResourceCategory.ELECTRONICS,
+        "Furniture" to ResourceCategory.HOUSEHOLD_FURNITURE,
+        "Rent & utility aid" to ResourceCategory.UTILITY_RENT,
+        "Baby formula & diapers" to ResourceCategory.BABY_KIDS,
+        "Clothes & coats" to ResourceCategory.CLOTHING_SHOES,
+        "Free samples" to ResourceCategory.FREE_SAMPLES,
+        "Tools" to ResourceCategory.TOOLS_HARDWARE,
+        "Appliances" to ResourceCategory.APPLIANCES
+    )
+
+    val filteredFeed = resources.filter { item ->
+        when (quickFeedFilter) {
+            "CASH" -> item.category.group == CategoryGroup.CASH_AND_AID
+            "GOODS" -> item.category.group == CategoryGroup.FREE_PRODUCTS
+            "VERIFIED" -> item.qualifiesForPrimary
+            "SAMPLES" -> item.category == ResourceCategory.FREE_SAMPLES
+            else -> true
+        }
+    }.take(20)
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -89,22 +152,70 @@ fun DashboardScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // 1. One-Tap "Find It Free" Instant Product & Cash Finder
             item {
-                HeroBannerCard(
-                    lastScanEpochMs = lastScanEpochMs ?: progress.lastScanEpochMs,
+                InstantProductFinderCard(
+                    huntQuery = huntQuery,
+                    selectedCategory = selectedHuntCategory,
                     isRunning = progress.isRunning,
-                    onScanNow = onScanNow,
+                    lastScanEpochMs = lastScanEpochMs ?: progress.lastScanEpochMs,
+                    huntTipLoading = huntTipLoading,
+                    onQueryChange = onHuntQueryChange,
+                    onFindFree = { onFindFree(huntQuery, selectedHuntCategory) },
                     onStopScan = onStopScan,
+                    onRequestAiTips = { onRequestAiTips(huntQuery) },
+                    onSaveWish = { onAddWish(huntQuery, selectedHuntCategory) },
+                    onScanAllFeeds = onScanNow,
                     onOpenCrawler = onOpenCrawler
                 )
             }
 
+            // Quick-tap popular cash & product searches
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "One-tap hunt ideas",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(quickIdeas) { (label, cat) ->
+                            SuggestionChip(
+                                onClick = {
+                                    onHuntQueryChange(label)
+                                    onSelectHuntCategory(cat)
+                                    onFindFree(label, cat)
+                                },
+                                label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+                                modifier = Modifier.testTag("quick_hunt_${cat.name}")
+                            )
+                        }
+                    }
+                }
+            }
+
+            // AI Smart Hunt Tips Card (appears when requested)
+            if (huntTip != null || huntTipError != null) {
+                item {
+                    AiHuntTipsCard(
+                        tip = huntTip,
+                        error = huntTipError,
+                        onDismiss = onClearAiTips,
+                        onRunSuggestedQuery = { kw ->
+                            onHuntQueryChange(kw)
+                            onFindFree(kw, selectedHuntCategory)
+                        }
+                    )
+                }
+            }
+
+            // Live crawl status strip
             item {
                 AnimatedVisibility(visible = progress.isRunning || progress.pagesProcessed > 0) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -122,12 +233,12 @@ fun DashboardScreen(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (progress.isRunning) "Live Crawl Activity" else "Last Crawl Summary",
+                                        text = if (progress.isRunning) "Hunting & Checking Terms Live..." else "Last Hunt Summary",
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                 }
                                 Text(
-                                    text = "${progress.pagesProcessed} crawled · ${progress.newDiscoveries} new",
+                                    text = "${progress.pagesProcessed} pages · ${progress.newDiscoveries} new",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -142,99 +253,171 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (progress.rejectedCount > 0 || progress.duplicatesConsolidated > 0) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Blocked ${progress.rejectedCount} rejected/fee trap(s) · Merged ${progress.duplicatesConsolidated} duplicate(s)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TierAFg
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Dismissible 3-Step Intuitive Guide
+            if (showOnboardingGuide) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        MetricStatCard(
-                            label = "Verified Free (A+B)",
-                            value = diagnostics.verifiedCount.toString(),
-                            accentColor = TierAFg,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricStatCard(
-                            label = "Total Indexed",
-                            value = diagnostics.totalResources.toString(),
-                            accentColor = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MetricStatCard(
-                            label = "Tier B · Eligible",
-                            value = diagnostics.tierBCount.toString(),
-                            accentColor = TierBFg,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricStatCard(
-                            label = "Tier C · Logistics",
-                            value = diagnostics.tierCCount.toString(),
-                            accentColor = TierCFg,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricStatCard(
-                            label = "Unverified (E)",
-                            value = diagnostics.tierECount.toString(),
-                            accentColor = TierEFg,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("How FreeQuest Finds Real \$0 Offers", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                IconButton(onClick = onDismissGuide) {
+                                    Icon(Icons.Filled.Close, contentDescription = "Dismiss guide", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            StepLine("1", "Enter any product or cash need above (or tap a category).")
+                            StepLine("2", "The engine scans public sources and blocks trials, loans, coupons, rebates & shipping fees.")
+                            StepLine("3", "Only evidence-backed Tier A & B offers get the green badge. Tap Open Source to claim.")
+                        }
                     }
                 }
             }
 
+            // Saved Product Watchlist ("Wish Alerts")
+            if (wishlist.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Your Free Watchlist", style = MaterialTheme.typography.titleSmall)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(wishlist, key = { it.id }) { wish ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.clickable {
+                                        onHuntQueryChange(wish.query)
+                                        onSelectHuntCategory(wish.category)
+                                        onFindFree(wish.query, wish.category)
+                                    }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(wish.query, style = MaterialTheme.typography.labelLarge)
+                                        IconButton(onClick = { onRemoveWish(wish.id) }) {
+                                            Icon(Icons.Outlined.Close, contentDescription = "Remove wish", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // KPI Summary
             item {
-                Column {
-                    Text(
-                        text = "Explore Categories",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricStatCard("Verified \$0", diagnostics.verifiedCount.toString(), TierAFg, Modifier.weight(1f))
+                    MetricStatCard("Eligible (B)", diagnostics.tierBCount.toString(), TierBFg, Modifier.weight(1f))
+                    MetricStatCard("S&H Cost (C)", diagnostics.tierCCount.toString(), TierCFg, Modifier.weight(1f))
+                    MetricStatCard("Unknown (E)", diagnostics.tierECount.toString(), TierEFg, Modifier.weight(1f))
+                }
+            }
+
+            // Full 18+ Category Browser with Group Tabs
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Browse Categories (${ResourceCategory.entries.size})", style = MaterialTheme.typography.titleMedium)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ResourceCategory.entries) { category ->
+                        item {
                             FilterChip(
-                                selected = false,
-                                onClick = { onSelectCategory(category) },
-                                label = { Text(category.displayName, style = MaterialTheme.typography.labelLarge) },
-                                modifier = Modifier.testTag("category_chip_${category.name}")
+                                selected = activeGroup == null,
+                                onClick = { activeGroup = null },
+                                label = { Text("All") }
+                            )
+                        }
+                        items(CategoryGroup.entries) { grp ->
+                            FilterChip(
+                                selected = activeGroup == grp,
+                                onClick = { activeGroup = grp },
+                                label = { Text(grp.displayName) }
+                            )
+                        }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ResourceCategory.entries
+                            .filter { activeGroup == null || it.group == activeGroup }
+                            .forEach { category ->
+                                FilterChip(
+                                    selected = selectedHuntCategory == category,
+                                    onClick = { onSelectCategory(category) },
+                                    label = { Text(category.displayName, style = MaterialTheme.typography.labelLarge) },
+                                    modifier = Modifier.testTag("category_chip_${category.name}")
+                                )
+                            }
+                    }
+                }
+            }
+
+            // Feed Quick Filter Tabs
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Live Results (${filteredFeed.size})", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "${diagnostics.activeConnectors}/${diagnostics.totalConnectors} active sources",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(
+                            listOf(
+                                "ALL" to "All Found",
+                                "VERIFIED" to "Verified \$0 Only",
+                                "CASH" to "Cash & Aid",
+                                "GOODS" to "Physical Goods",
+                                "SAMPLES" to "Free Samples"
+                            )
+                        ) { (key, label) ->
+                            FilterChip(
+                                selected = quickFeedFilter == key,
+                                onClick = { quickFeedFilter = key },
+                                label = { Text(label) }
                             )
                         }
                     }
                 }
             }
 
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (verifiedItems.isNotEmpty()) "Verified Free & Recent" else "Discovered Feed",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = "${diagnostics.activeConnectors}/${diagnostics.totalConnectors} connectors",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (recentlyDiscovered.isEmpty()) {
+            if (filteredFeed.isEmpty()) {
                 item {
                     EmptyStatePanel(
-                        title = stringResource(R.string.empty_discover_title),
-                        body = stringResource(R.string.empty_discover_body),
+                        title = "Ready to hunt free products or cash",
+                        body = "Type an item like \"laptop\", \"groceries\", or \"cash grant\" above and tap Find Free, or scan all curated freebie and cash-aid feeds.",
                         action = {
                             Button(
                                 onClick = onScanNow,
@@ -242,13 +425,13 @@ fun DashboardScreen(
                             ) {
                                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_scan_now))
+                                Text("Scan Freebie & Cash Feeds")
                             }
                         }
                     )
                 }
             } else {
-                items(recentlyDiscovered, key = { it.id }) { item ->
+                items(filteredFeed, key = { it.id }) { item ->
                     ResourceResultCard(
                         item = item,
                         isSaved = item.id in savedIds,
@@ -265,11 +448,18 @@ fun DashboardScreen(
 }
 
 @Composable
-private fun HeroBannerCard(
-    lastScanEpochMs: Long?,
+private fun InstantProductFinderCard(
+    huntQuery: String,
+    selectedCategory: ResourceCategory?,
     isRunning: Boolean,
-    onScanNow: () -> Unit,
+    lastScanEpochMs: Long?,
+    huntTipLoading: Boolean,
+    onQueryChange: (String) -> Unit,
+    onFindFree: () -> Unit,
     onStopScan: () -> Unit,
+    onRequestAiTips: () -> Unit,
+    onSaveWish: () -> Unit,
+    onScanAllFeeds: () -> Unit,
     onOpenCrawler: () -> Unit
 ) {
     Surface(
@@ -277,113 +467,212 @@ private fun HeroBannerCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(196.dp)) {
+        Box(modifier = Modifier.fillMaxWidth()) {
             Image(
                 painter = painterResource(id = R.drawable.hero_discovery_banner_1797800464138),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.matchParentSize()
             )
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .matchParentSize()
                     .background(
-                        Brush.horizontalGradient(
+                        Brush.verticalGradient(
                             colors = listOf(
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.25f)
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                                MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
                             )
                         )
                     )
             )
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "What do you want free?",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Enter a product or cash need — we hunt & verify \$0 offers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (lastScanEpochMs != null) {
+                        Text(
+                            text = formatShortDate(lastScanEpochMs),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = huntQuery,
+                    onValueChange = onQueryChange,
+                    placeholder = { Text("e.g. laptop, groceries, cash grant, couch") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (huntQuery.isNotBlank()) {
+                            IconButton(onClick = { onQueryChange("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onFindFree() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("instant_product_input")
+                )
+
+                if (selectedCategory != null) {
                     Text(
-                        text = stringResource(R.string.hero_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.hero_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.widthIn(max = 260.dp)
+                        text = "Focusing on: ${selectedCategory.displayName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Outlined.Schedule,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = if (lastScanEpochMs != null) "Last: ${formatShortDate(lastScanEpochMs)}" else "Never scanned",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isRunning) {
+                        Button(
+                            onClick = onStopScan,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.weight(1f).testTag("hero_stop_scan_button")
+                        ) {
+                            Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Stop Hunt")
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Outlined.LocationOn,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(Modifier.width(3.dp))
-                            Text(
-                                text = "Local-first · No login",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    } else {
+                        Button(
+                            onClick = onFindFree,
+                            modifier = Modifier.weight(1f).testTag("hero_find_free_button")
+                        ) {
+                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Find Free")
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (isRunning) {
-                            Button(
-                                onClick = onStopScan,
-                                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                                modifier = Modifier.testTag("hero_stop_scan_button")
-                            ) {
-                                Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_stop))
-                            }
+                    OutlinedButton(
+                        onClick = onRequestAiTips,
+                        enabled = !huntTipLoading,
+                        modifier = Modifier.testTag("ai_hunt_tips_button")
+                    ) {
+                        if (huntTipLoading) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Button(
-                                onClick = onScanNow,
-                                modifier = Modifier.testTag("hero_scan_button")
-                            ) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_scan_now))
-                            }
+                            Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI Tips", modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Tips")
                         }
-                        FilledTonalButton(
-                            onClick = onOpenCrawler,
-                            modifier = Modifier.testTag("hero_crawler_button")
-                        ) {
-                            Text("Sources")
-                        }
+                    }
+
+                    IconButton(
+                        onClick = onSaveWish,
+                        modifier = Modifier.testTag("save_wish_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.BookmarkAdd,
+                            contentDescription = "Save to Free Watchlist",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onScanAllFeeds, modifier = Modifier.testTag("hero_scan_button")) {
+                        Text("Scan All Freebie/Cash Feeds")
+                    }
+                    TextButton(onClick = onOpenCrawler, modifier = Modifier.testTag("hero_crawler_button")) {
+                        Text("Pick Sources & Depth")
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AiHuntTipsCard(
+    tip: HuntTipResult?,
+    error: String?,
+    onDismiss: () -> Unit,
+    onRunSuggestedQuery: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("AI Hunt Guide" + (tip?.let { " · ${it.query}" } ?: ""), style = MaterialTheme.typography.titleSmall)
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close tips", modifier = Modifier.size(18.dp))
+                }
+            }
+
+            if (error != null) {
+                Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            } else if (tip != null) {
+                if (tip.suggestedKeywords.isNotEmpty()) {
+                    Text("Tap a smarter search:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(tip.suggestedKeywords) { kw ->
+                            SuggestionChip(onClick = { onRunSuggestedQuery(kw) }, label = { Text(kw) })
+                        }
+                    }
+                }
+                if (tip.bestPlacesToCheck.isNotEmpty()) {
+                    Text("Best legitimate places to check:", style = MaterialTheme.typography.labelSmall, color = TierAFg)
+                    tip.bestPlacesToCheck.forEach { place ->
+                        Text("• $place", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (tip.redFlagsToAvoid.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = TierDFg, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Traps to avoid:", style = MaterialTheme.typography.labelSmall, color = TierDFg)
+                    }
+                    tip.redFlagsToAvoid.forEach { flag ->
+                        Text("• $flag", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepLine(num: String, text: String) {
+    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp).padding(top = 2.dp))
+        Text("$num. $text", style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -170,10 +170,10 @@ object SearchEngine {
     }
 
     val suggestedQueries = listOf(
-        "\"open source\" AND software NOT trial",
-        "grant OR assistance \"no repayment\"",
-        "free ebook \"public domain\"",
-        "course AND free NOT subscription",
-        "dataset OR API NOT \"credit card\""
+        "\"cash grant\" OR settlement \"no proof\"",
+        "laptop OR furniture free NOT trial",
+        "groceries OR \"food pantry\" NOT coupon",
+        "\"free sample\" NOT shipping",
+        "\"unclaimed money\" OR \"utility assistance\""
     )
 }

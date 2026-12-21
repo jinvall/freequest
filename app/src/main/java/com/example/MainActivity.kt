@@ -128,6 +128,11 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
     val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
     val testResults by vm.testResults.collectAsStateWithLifecycle()
     val aiAuditState by vm.aiAuditState.collectAsStateWithLifecycle()
+    val huntQuery by vm.huntQuery.collectAsStateWithLifecycle()
+    val selectedHuntCategory by vm.selectedHuntCategory.collectAsStateWithLifecycle()
+    val huntTipLoading by vm.huntTipLoading.collectAsStateWithLifecycle()
+    val huntTip by vm.huntTip.collectAsStateWithLifecycle()
+    val huntTipError by vm.huntTipError.collectAsStateWithLifecycle()
     val snackbarMessage by vm.snackbarMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -191,7 +196,7 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                             text = when (currentRoute) {
                                 FreeQuestDest.Discover.route -> "FreeQuest"
                                 FreeQuestDest.Search.route -> "Unified Search"
-                                FreeQuestDest.Crawler.route -> "Crawler & Sources"
+                                FreeQuestDest.Crawler.route -> "Sources & Crawler"
                                 FreeQuestDest.Saved.route -> "Saved Ledger"
                                 else -> "Diagnostics"
                             },
@@ -273,9 +278,25 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                 diagnostics = diagnostics,
                                 progress = progress,
                                 lastScanEpochMs = prefs.lastScanEpochMs,
+                                huntQuery = huntQuery,
+                                selectedHuntCategory = selectedHuntCategory,
+                                huntTipLoading = huntTipLoading,
+                                huntTip = huntTip,
+                                huntTipError = huntTipError,
+                                showOnboardingGuide = prefs.showOnboardingGuide,
+                                wishlist = prefs.wishlist,
+                                onHuntQueryChange = vm::updateHuntQuery,
+                                onSelectHuntCategory = vm::selectHuntCategory,
+                                onFindFree = vm::findProductFree,
+                                onRequestAiTips = vm::requestAiHuntTips,
+                                onClearAiTips = vm::clearHuntTips,
+                                onAddWish = vm::addProductWish,
+                                onRemoveWish = vm::removeProductWish,
+                                onDismissGuide = vm::dismissOnboardingGuide,
                                 onScanNow = { vm.startScan() },
                                 onStopScan = { vm.stopScan() },
                                 onSelectCategory = { cat ->
+                                    vm.selectHuntCategory(cat)
                                     vm.updateSearchFilters { it.copy(categories = setOf(cat)) }
                                     navController.navigate(FreeQuestDest.Search.route) {
                                         launchSingleTop = true
@@ -317,13 +338,15 @@ fun FreeQuestApp(vm: FreeQuestViewModel = viewModel()) {
                                 onPauseScan = vm::pauseScan,
                                 onResumeScan = vm::resumeScan,
                                 onStopScan = vm::stopScan,
-                                onSubmitUrl = vm::submitTargetUrl,
+                                onSubmitMultipleUrls = vm::submitMultipleUrls,
                                 onToggleConnector = vm::toggleConnector,
-                                onAddConnector = vm::addCustomConnector,
+                                onAddMultipleConnectors = vm::addMultiplePresetsAsConnectors,
+                                onResetToDefaults = vm::resetToProductAndCashConnectors,
                                 onDeleteConnector = vm::deleteConnector,
                                 onSetSchedule = vm::setSchedule,
                                 onSetStrategy = vm::setCrawlStrategy,
                                 onSetMaxDepth = vm::setMaxDepth,
+                                onSetMaxPages = vm::setMaxPages,
                                 onSetRespectRobots = vm::setRespectRobots
                             )
                         }

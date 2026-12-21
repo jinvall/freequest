@@ -158,11 +158,95 @@ class FreeQuestViewModel(application: Application) : AndroidViewModel(applicatio
     private val _aiAuditState = MutableStateFlow<AiAuditUiState>(AiAuditUiState.Idle)
     val aiAuditState: StateFlow<AiAuditUiState> = _aiAuditState.asStateFlow()
 
+    private val _huntQuery = MutableStateFlow("")
+    val huntQuery: StateFlow<String> = _huntQuery.asStateFlow()
+
+    private val _selectedHuntCategory = MutableStateFlow<ResourceCategory?>(null)
+    val selectedHuntCategory: StateFlow<ResourceCategory?> = _selectedHuntCategory.asStateFlow()
+
+    private val _huntTipLoading = MutableStateFlow(false)
+    val huntTipLoading: StateFlow<Boolean> = _huntTipLoading.asStateFlow()
+
+    private val _huntTip = MutableStateFlow<com.example.freequest.core.model.HuntTipResult?>(null)
+    val huntTip: StateFlow<com.example.freequest.core.model.HuntTipResult?> = _huntTip.asStateFlow()
+
+    private val _huntTipError = MutableStateFlow<String?>(null)
+    val huntTipError: StateFlow<String?> = _huntTipError.asStateFlow()
+
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
+    }
+
+    fun updateHuntQuery(q: String) {
+        _huntQuery.value = q
+    }
+
+    fun selectHuntCategory(category: ResourceCategory?) {
+        _selectedHuntCategory.value = category
+    }
+
+    fun findProductFree(query: String = _huntQuery.value, category: ResourceCategory? = _selectedHuntCategory.value) {
+        val clean = query.trim()
+        if (clean.isEmpty()) {
+            _snackbarMessage.value = "Type what you want free (e.g. laptop, groceries, rent help)."
+            return
+        }
+        _huntQuery.value = clean
+        _searchQuery.value = clean
+        coordinator.findProductFree(viewModelScope, clean, category)
+        _snackbarMessage.value = "Hunting genuinely free matches for \"$clean\"..."
+    }
+
+    fun requestAiHuntTips(query: String = _huntQuery.value) {
+        val clean = query.trim()
+        if (clean.isEmpty()) {
+            _snackbarMessage.value = "Enter an item or cash need first."
+            return
+        }
+        viewModelScope.launch {
+            _huntTipLoading.value = true
+            _huntTipError.value = null
+            val res = aiAuditor.suggestFreeHuntTips(clean)
+            _huntTipLoading.value = false
+            res.fold(
+                onSuccess = { _huntTip.value = it },
+                onFailure = { _huntTipError.value = it.localizedMessage ?: "Unable to fetch AI hunt tips." }
+            )
+        }
+    }
+
+    fun clearHuntTips() {
+        _huntTip.value = null
+        _huntTipError.value = null
+    }
+
+    fun dismissOnboardingGuide() {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.dismissOnboardingGuide()
+        }
+    }
+
+    fun addProductWish(query: String, category: ResourceCategory? = null) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.addProductWish(
+                com.example.freequest.core.model.ProductWish(
+                    query = clean,
+                    category = category
+                )
+            )
+            _snackbarMessage.value = "Saved \"$clean\" to your Free Watchlist."
+        }
+    }
+
+    fun removeProductWish(id: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.removeProductWish(id)
+        }
     }
 
     fun startScan() {
@@ -178,6 +262,15 @@ class FreeQuestViewModel(application: Application) : AndroidViewModel(applicatio
     fun submitTargetUrl(url: String, category: ResourceCategory) {
         coordinator.submitUrlScan(viewModelScope, url, category)
         _snackbarMessage.value = "Queued URL for live crawl and verification."
+    }
+
+    fun submitMultipleUrls(urls: List<String>, category: ResourceCategory) {
+        if (urls.isEmpty()) {
+            _snackbarMessage.value = "Select at least one preset or enter a valid URL."
+            return
+        }
+        coordinator.submitMultipleUrls(viewModelScope, urls, category)
+        _snackbarMessage.value = "Queued ${urls.size} URL(s) for verification crawl."
     }
 
     fun updateSearchQuery(query: String) {
@@ -244,13 +337,66 @@ class FreeQuestViewModel(application: Application) : AndroidViewModel(applicatio
                     type = type,
                     seedUrl = canonical,
                     defaultCategory = category,
-                    trustScore = 65,
+                    trustScore = 68,
                     enabled = true,
                     requiresApiKey = false,
                     description = "User-defined public source connector."
                 )
             )
             _snackbarMessage.value = "Added connector: ${name.ifBlank { canonical }}."
+        }
+    }
+
+    fun addMultiplePresetsAsConnectors(
+        presets: List<com.example.freequest.core.model.UrlPreset>,
+        customUrls: List<String>,
+        customName: String,
+        customType: String,
+        defaultCategory: ResourceCategory
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            var added = 0
+            presets.forEach { p ->
+                repository.upsertConnector(
+                    ConnectorConfig(
+                        id = "preset_${p.url.hashCode().toUInt().toString(16)}",
+                        name = p.label,
+                        type = p.type,
+                        seedUrl = p.url,
+                        defaultCategory = p.category,
+                        trustScore = 80,
+                        enabled = true,
+                        requiresApiKey = false,
+                        description = p.description
+                    )
+                )
+                added++
+            }
+            customUrls.forEach { raw ->
+                val canonical = UrlCanonicalizer.canonicalize(raw) ?: return@forEach
+                repository.upsertConnector(
+                    ConnectorConfig(
+                        id = "custom_${UUID.randomUUID().toString().take(8)}",
+                        name = if (customUrls.size == 1 && customName.isNotBlank()) customName else UrlCanonicalizer.extractDomain(canonical),
+                        type = customType,
+                        seedUrl = canonical,
+                        defaultCategory = defaultCategory,
+                        trustScore = 68,
+                        enabled = true,
+                        requiresApiKey = false,
+                        description = "User-defined public source connector."
+                    )
+                )
+                added++
+            }
+            _snackbarMessage.value = if (added > 0) "Added $added source connector(s)." else "No valid URLs selected."
+        }
+    }
+
+    fun resetToProductAndCashConnectors() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.resetToProductAndCashDefaults()
+            _snackbarMessage.value = "Reset connectors to Free Products & Cash defaults."
         }
     }
 
@@ -283,6 +429,12 @@ class FreeQuestViewModel(application: Application) : AndroidViewModel(applicatio
     fun setMaxDepth(depth: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             prefsRepository.setMaxDepth(depth)
+        }
+    }
+
+    fun setMaxPages(maxPages: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            prefsRepository.setMaxPages(maxPages)
         }
     }
 

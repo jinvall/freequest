@@ -447,17 +447,49 @@ object ContentExtractor {
     private fun inferCategory(text: String, fallback: ResourceCategory): ResourceCategory {
         val l = text.lowercase(Locale.ROOT)
         return when {
-            Regex("\\b(grant|cash\\s+assistance|utility\\s+assistance|rent\\s+assistance|unclaimed\\s+property|settlement|benefit\\s+program|financial\\s+aid|emergency\\s+fund)\\b").containsMatchIn(l) ->
+            Regex("\\b(unclaimed\\s+(?:money|property|funds|cash|check)|missingmoney|lost\\s+property|treasury\\s+unclaimed)\\b").containsMatchIn(l) ->
+                ResourceCategory.UNCLAIMED_MONEY
+            Regex("\\b(class\\s+action|settlement|payout\\s+claim|no\\s+proof\\s+of\\s+purchase|claim\\s+form\\s+deadline)\\b").containsMatchIn(l) ->
+                ResourceCategory.SETTLEMENTS
+            Regex("\\b(utility\\s+(?:assistance|bill|relief)|liheap|rent\\s+(?:assistance|relief)|eviction|heating\\s+bill|electric\\s+bill|energy\\s+assistance)\\b").containsMatchIn(l) ->
+                ResourceCategory.UTILITY_RENT
+            Regex("\\b(cash\\s+grant|direct\\s+cash|emergency\\s+(?:fund|grant|cash)|cash\\s+assistance|financial\\s+aid|grant\\s+program|no\\s+repayment)\\b").containsMatchIn(l) ->
+                ResourceCategory.CASH_GRANTS
+            Regex("\\b(benefit\\s+program|snap|tanf|wic|medicaid|public\\s+benefit|government\\s+assistance)\\b").containsMatchIn(l) ->
                 ResourceCategory.MONEY_AND_FINANCE
-            Regex("\\b(furniture|couch|sofa|chair|clothing|clothes|laptop|grocer|food\\s+pantry|hygiene|appliance|toy|tool|office\\s+suppl|building\\s+material|sample|giveaway\\s+item)\\b").containsMatchIn(l) ->
-                ResourceCategory.PHYSICAL_GOODS
-            Regex("\\b(internet\\s+access|legal\\s+aid|healthcare|clinic|transport|job\\s+training|employment|repair\\s+cafe|nonprofit\\s+service|counseling)\\b").containsMatchIn(l) ->
+            Regex("\\b(baby|diaper|formula|stroller|crib|infant|toddler|kids\\s+toy|car\\s+seat)\\b").containsMatchIn(l) ->
+                ResourceCategory.BABY_KIDS
+            Regex("\\b(pet\\s+food|dog\\s+food|cat\\s+food|litter|pet\\s+suppl)\\b").containsMatchIn(l) ->
+                ResourceCategory.PET_SUPPLIES
+            Regex("\\b(food\\s+pantry|grocer|free\\s+meal|free\\s+food|restaurant\\s+giveaway|pizza|burger|coffee|snack|lunch|dinner)\\b").containsMatchIn(l) ->
+                ResourceCategory.FREE_FOOD
+            Regex("\\b(laptop|chromebook|desktop|computer|monitor|keyboard|phone|tablet|headphones|electronics)\\b").containsMatchIn(l) ->
+                ResourceCategory.ELECTRONICS
+            Regex("\\b(washer|dryer|fridge|refrigerator|microwave|stove|oven|dishwasher|air\\s+conditioner|appliance)\\b").containsMatchIn(l) ->
+                ResourceCategory.APPLIANCES
+            Regex("\\b(couch|sofa|mattress|bed\\s+frame|dresser|table|chair|desk|bookshelf|furniture|lamp)\\b").containsMatchIn(l) ->
+                ResourceCategory.HOUSEHOLD_FURNITURE
+            Regex("\\b(clothing|clothes|jacket|winter\\s+coat|shoes|sneakers|boots|shirt|dress|apparel|t-shirt|hoodie)\\b").containsMatchIn(l) ->
+                ResourceCategory.CLOTHING_SHOES
+            Regex("\\b(hygiene|toiletries|toothpaste|soap|shampoo|deodorant|sanitary|first\\s+aid|vitamin|sample\\s+pack)\\b").containsMatchIn(l) ->
+                ResourceCategory.HEALTH_HYGIENE
+            Regex("\\b(drill|wrench|hammer|saw|tools|lumber|paint|building\\s+material|hardware|gardening)\\b").containsMatchIn(l) ->
+                ResourceCategory.TOOLS_HARDWARE
+            Regex("\\b(backpack|school\\s+suppl|notebook|pen|pencil|office\\s+suppl|printer\\s+paper)\\b").containsMatchIn(l) ->
+                ResourceCategory.OFFICE_SCHOOL
+            Regex("\\b(free\\s+sample|mail[-\\s]?in\\s+sample|freebie|try\\s+it\\s+free|free\\s+pack)\\b").containsMatchIn(l) ->
+                ResourceCategory.FREE_SAMPLES
+            Regex("\\b(curb\\s+alert|freecycle|buy\\s+nothing|local\\s+giveaway|free\\s+pickup)\\b").containsMatchIn(l) ->
+                ResourceCategory.LOCAL_GIVEAWAYS
+            Regex("\\b(internet\\s+access|wifi|wi-fi|legal\\s+aid|healthcare|clinic|transport|repair\\s+cafe|nonprofit\\s+service)\\b").containsMatchIn(l) ->
                 ResourceCategory.SERVICES
-            Regex("\\b(concert|museum|workshop|festival|community\\s+event|exhibit|admission|meetup|webinar|live\\s+event)\\b").containsMatchIn(l) ->
+            Regex("\\b(concert|museum|workshop|festival|community\\s+event|admission|webinar)\\b").containsMatchIn(l) ->
                 ResourceCategory.EXPERIENCES
-            Regex("\\b(certif|scholarship|contest|sweepstakes|research\\s+study|fellowship|internship|training\\s+program)\\b").containsMatchIn(l) ->
+            Regex("\\b(ebook|e-book|audiobook|public\\s+domain\\s+book|gutenberg|library\\s+card)\\b").containsMatchIn(l) ->
+                ResourceCategory.BOOKS_MEDIA
+            Regex("\\b(certif|scholarship|contest|sweepstakes|research\\s+study|fellowship|training\\s+program)\\b").containsMatchIn(l) ->
                 ResourceCategory.OPPORTUNITIES
-            Regex("\\b(ebook|e-book|audiobook|software|app|open[-\\s]?source|font|template|course|api|cloud|dataset|book|gutenberg|github|archive)\\b").containsMatchIn(l) ->
+            Regex("\\b(open[-\\s]?source\\s+software|github|api|cloud\\s+tier|font|template)\\b").containsMatchIn(l) ->
                 ResourceCategory.DIGITAL_PRODUCTS
             else -> fallback
         }
@@ -466,33 +498,29 @@ object ContentExtractor {
     private fun inferSubcategory(text: String, category: ResourceCategory): String {
         val l = text.lowercase(Locale.ROOT)
         return when (category) {
-            ResourceCategory.DIGITAL_PRODUCTS -> when {
-                "ebook" in l || "e-book" in l || "book" in l || "gutenberg" in l -> "E-Books & Literature"
-                "audiobook" in l -> "Audiobooks"
-                "course" in l || "lecture" in l || "tutorial" in l -> "Courses & Education"
-                "open-source" in l || "open source" in l || "software" in l || "f-droid" in l -> "Open-Source Software"
-                "dataset" in l || "api" in l -> "APIs & Open Data"
-                "font" in l || "template" in l || "icon" in l -> "Design Assets"
-                else -> "Digital Resource"
-            }
-            ResourceCategory.MONEY_AND_FINANCE -> when {
-                "grant" in l -> "Cash Grants"
-                "utility" in l -> "Utility Assistance"
-                "rent" in l -> "Rent Assistance"
-                "unclaimed" in l -> "Unclaimed Property"
-                "settlement" in l -> "Settlements"
-                else -> "Public Benefits"
-            }
-            ResourceCategory.PHYSICAL_GOODS -> when {
-                "food" in l || "grocer" in l -> "Food & Groceries"
-                "furniture" in l -> "Furniture"
-                "cloth" in l -> "Clothing"
-                "computer" in l || "laptop" in l -> "Electronics"
-                else -> "Community Goods"
-            }
-            ResourceCategory.SERVICES -> "Public & Nonprofit Services"
+            ResourceCategory.CASH_GRANTS -> "Direct Cash Grant"
+            ResourceCategory.UNCLAIMED_MONEY -> "Unclaimed Property"
+            ResourceCategory.SETTLEMENTS -> if ("no proof" in l) "No-Proof Cash Payout" else "Class-Action Settlement"
+            ResourceCategory.UTILITY_RENT -> if ("rent" in l) "Rent Relief" else "Utility Bill Aid"
+            ResourceCategory.MONEY_AND_FINANCE -> "Public Benefit Program"
+            ResourceCategory.FREE_FOOD -> if ("pantry" in l) "Food Pantry" else "Free Meal / Groceries"
+            ResourceCategory.HOUSEHOLD_FURNITURE -> "Furniture & Decor"
+            ResourceCategory.ELECTRONICS -> "Tech & Devices"
+            ResourceCategory.CLOTHING_SHOES -> "Apparel & Footwear"
+            ResourceCategory.BABY_KIDS -> "Baby & Family Gear"
+            ResourceCategory.HEALTH_HYGIENE -> "Wellness & Hygiene"
+            ResourceCategory.TOOLS_HARDWARE -> "Tools & Materials"
+            ResourceCategory.APPLIANCES -> "Home Appliances"
+            ResourceCategory.OFFICE_SCHOOL -> "School & Office"
+            ResourceCategory.PET_SUPPLIES -> "Pet Care"
+            ResourceCategory.FREE_SAMPLES -> "Mail-In Free Sample"
+            ResourceCategory.LOCAL_GIVEAWAYS -> "Community Giveaway"
+            ResourceCategory.PHYSICAL_GOODS -> "Free Item"
+            ResourceCategory.SERVICES -> "Public & Nonprofit Service"
+            ResourceCategory.BOOKS_MEDIA -> "Free Books & Media"
             ResourceCategory.EXPERIENCES -> "Events & Workshops"
-            ResourceCategory.OPPORTUNITIES -> "Training & Certifications"
+            ResourceCategory.OPPORTUNITIES -> "Training & Contests"
+            ResourceCategory.DIGITAL_PRODUCTS -> "Open-Source / Digital"
         }
     }
 

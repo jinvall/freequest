@@ -60,22 +60,147 @@ class DiscoveryCoordinator(
     }
 
     fun submitUrlScan(scope: CoroutineScope, rawUrl: String, category: ResourceCategory) {
-        val canonical = UrlCanonicalizer.canonicalize(rawUrl)
-        if (canonical == null) {
+        submitMultipleUrls(scope, listOf(rawUrl), category)
+    }
+
+    fun submitMultipleUrls(scope: CoroutineScope, rawUrls: List<String>, category: ResourceCategory) {
+        val valid = rawUrls.mapNotNull { UrlCanonicalizer.canonicalize(it) }.distinct()
+        if (valid.isEmpty()) {
             scope.launch(Dispatchers.IO) {
-                repository.log("ERROR", rawUrl, rawUrl, "Invalid URL submitted for targeted crawl.")
+                repository.log("ERROR", "submit", "", "No valid http(s) URLs found in submission.")
             }
             return
         }
         scope.launch(Dispatchers.IO) {
-            val domain = UrlCanonicalizer.extractDomain(canonical)
-            repository.enqueueUrl(canonical, domain, category.name, trustScore = 70, depth = 0)
-            repository.log("INFO", domain, canonical, "Queued targeted URL for verification crawl.")
+            valid.forEach { canonical ->
+                val domain = UrlCanonicalizer.extractDomain(canonical)
+                repository.enqueueUrl(canonical, domain, category.name, trustScore = 72, depth = 0)
+                repository.log("INFO", domain, canonical, "Queued targeted URL (${category.displayName}).")
+            }
             if (!_progress.value.isRunning) {
                 paused = false
                 stopRequested = false
                 runQueueOnly()
             }
+        }
+    }
+
+    /**
+     * One-tap live product & cash hunter:
+     * 1. Queries public web search (DuckDuckGo Lite) for "$product" free offers without trials/rebates.
+     * 2. Queues matching public freebie/cash RSS & directory presets.
+     * 3. Fetches, extracts, verifies every hit through ZeroCostEligibilityEngine, and saves to SQLite.
+     */
+    fun findProductFree(
+        scope: CoroutineScope,
+        productQuery: String,
+        category: ResourceCategory? = null
+    ) {
+        val clean = productQuery.trim()
+        if (clean.isEmpty()) return
+        if (_progress.value.isRunning) {
+            stop()
+        }
+        paused = false
+        stopRequested = false
+        activeJob = scope.launch(Dispatchers.IO) {
+            runProductHunt(clean, category)
+        }
+    }
+
+    private suspend fun runProductHunt(productQuery: String, category: ResourceCategory?) {
+        val effectiveCategory = category ?: ResourceCategory.PHYSICAL_GOODS
+        _progress.value = CrawlProgressState(
+            isRunning = true,
+            statusMessage = "Step 1/4: Searching free product & cash sources for \"$productQuery\"..."
+        )
+        try {
+            val hits = ProductSearchEngine.searchWeb(
+                fetcher = fetcher,
+                productQuery = productQuery,
+                category = category,
+                maxResults = 14
+            )
+            repository.log(
+                "INFO",
+                "product-hunt",
+                "",
+                "Found ${hits.size} live web leads for \"$productQuery\"."
+            )
+
+            val existing = repository.getAllResourcesOnce().toMutableList()
+            var newDiscoveries = 0
+            var newQualifying = 0
+            var newFinancial = 0
+            var duplicates = 0
+            var rejected = 0
+
+            hits.forEach { hit ->
+                if (stopRequested) return
+                // Enqueue the full page so deeper verification & link crawling can inspect full terms
+                val domain = UrlCanonicalizer.extractDomain(hit.url)
+                repository.enqueueUrl(hit.url, domain, effectiveCategory.name, trustScore = 72, depth = 0)
+
+                // Immediately index conservative preliminary lead from title+snippet if non-empty
+                val leadHtml = "<html><head><title>${hit.title}</title></head><body><p>${hit.snippet}</p></body></html>"
+                val parsedLead = HtmlExtractor.parse(leadHtml, hit.url)
+                val candidate = ContentExtractor.extractFromPage(parsedLead, effectiveCategory)
+                val verified = VerificationPipeline.verify(candidate, connectorTrustScore = 68)
+                when (ingestVerifiedItem(verified, existing)) {
+                    IngestOutcome.NEW_QUALIFYING -> {
+                        newDiscoveries++
+                        newQualifying++
+                        if (verified.category.group == com.example.freequest.core.model.CategoryGroup.CASH_AND_AID) newFinancial++
+                    }
+                    IngestOutcome.NEW_OTHER -> {
+                        newDiscoveries++
+                        if (verified.tier.code == "F") rejected++
+                    }
+                    IngestOutcome.DUPLICATE -> duplicates++
+                }
+            }
+
+            // Also queue matching curated freebie/cash presets
+            com.example.freequest.connector.DefaultConnectors.urlPresets
+                .filter { preset ->
+                    category == null && (preset.category == ResourceCategory.FREE_SAMPLES ||
+                        preset.category == ResourceCategory.FREE_FOOD ||
+                        preset.category == ResourceCategory.CASH_GRANTS ||
+                        preset.category == ResourceCategory.SETTLEMENTS) ||
+                        preset.category == category ||
+                        (category != null && preset.category.group == category.group)
+                }
+                .take(4)
+                .forEach { preset ->
+                    val canonical = UrlCanonicalizer.canonicalize(preset.url) ?: return@forEach
+                    repository.enqueueUrl(
+                        canonicalUrl = canonical,
+                        domain = UrlCanonicalizer.extractDomain(canonical),
+                        category = preset.category.name,
+                        trustScore = 80,
+                        depth = 0
+                    )
+                }
+
+            _progress.update {
+                it.copy(
+                    newDiscoveries = newDiscoveries,
+                    duplicatesConsolidated = duplicates,
+                    rejectedCount = rejected,
+                    statusMessage = "Step 2/4: Verifying full pages & terms for \"$productQuery\"..."
+                )
+            }
+
+            if (newQualifying > 0) {
+                onNewQualifyingOffers(newQualifying, newFinancial)
+            }
+            runQueueOnly()
+        } catch (e: CancellationException) {
+            _progress.update { it.copy(isRunning = false, statusMessage = "Hunt cancelled") }
+            throw e
+        } catch (e: Exception) {
+            repository.log("ERROR", "product-hunt", "", "Hunt failed: ${e.localizedMessage}")
+            _progress.update { it.copy(isRunning = false, statusMessage = "Hunt error: ${e.localizedMessage}") }
         }
     }
 
@@ -255,7 +380,7 @@ class DiscoveryCoordinator(
                                 newDiscoveries++
                                 newQualifying++
                                 discoveredFromThisPage++
-                                if (verified.category == ResourceCategory.MONEY_AND_FINANCE) newFinancial++
+                                if (verified.category.group == com.example.freequest.core.model.CategoryGroup.CASH_AND_AID) newFinancial++
                             }
                             IngestOutcome.NEW_OTHER -> {
                                 newDiscoveries++
@@ -285,7 +410,7 @@ class DiscoveryCoordinator(
                             newDiscoveries++
                             newQualifying++
                             discoveredFromThisPage++
-                            if (verified.category == ResourceCategory.MONEY_AND_FINANCE) newFinancial++
+                            if (verified.category.group == com.example.freequest.core.model.CategoryGroup.CASH_AND_AID) newFinancial++
                         }
                         IngestOutcome.NEW_OTHER -> {
                             newDiscoveries++
@@ -295,11 +420,16 @@ class DiscoveryCoordinator(
                         IngestOutcome.DUPLICATE -> duplicates++
                     }
 
-                    // Enqueue same-domain links for BFS/DFS discovery within depth cap
+                    // Enqueue same-domain links for BFS/DFS discovery within depth cap (scales up for deeper crawls!)
                     if (task.depth < maxDepth) {
+                        val perPageLinkCap = when {
+                            maxDepth >= 5 -> 16
+                            maxDepth >= 3 -> 12
+                            else -> 8
+                        }
                         parsed.outboundLinks
                             .filter { UrlCanonicalizer.extractDomain(it) == task.domain }
-                            .take(6)
+                            .take(perPageLinkCap)
                             .forEach { link ->
                                 val cUrl = UrlCanonicalizer.canonicalize(link) ?: return@forEach
                                 repository.enqueueUrl(cUrl, task.domain, task.defaultCategory, task.trustScore, task.depth + 1)
